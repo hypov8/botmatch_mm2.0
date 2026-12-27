@@ -229,17 +229,14 @@ SV_WriteIP_f
 void SVCmd_WriteIP_f (void)
 {
 	FILE	*f;
-	char	name[MAX_OSPATH];
+	char	name[MAX_OSPATH], *dir;
 	byte	b[4];
 	int		i;
 	cvar_t	*game;
 
 	game = gi.cvar("game", "", 0);
-
-	if (!*game->string)
-		strcpy (name, "main/listip.cfg");
-	else
-		sprintf (name, "%s/listip.cfg", game->string);
+	dir = game->string[0] ? game->string : "main";
+	Com_sprintf(name, sizeof(name), "%s/listip.cfg", dir);
 
 	safe_cprintf(NULL, PRINT_HIGH, "Writing %s.\n", name);
 

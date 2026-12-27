@@ -1,0 +1,10 @@
+.*/
+*.suo
+*.sdf
+*.opensdf
+*.user
+*.ncb
+*.zip
+*.map
+*.ipch
+*.db

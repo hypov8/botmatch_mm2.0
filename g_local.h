@@ -39,9 +39,6 @@ typedef struct
 //end
 
 // Papa 10.6.99 
-// HYPOV8_ADD
-#if 1
-//#define for_each_player(JOE_BLOGGS,INDEX) for(INDEX=1;INDEX<=maxclients->value;INDEX++)if((JOE_BLOGGS=&g_edicts[INDEX]) && JOE_BLOGGS->inuse && JOE_BLOGGS->client && JOE_BLOGGS->client->pers.connected)
 // Theses are the various mode a server can be in
 #define PREGAME				0
 #define PUBLICSPAWN			1
@@ -54,33 +51,19 @@ typedef struct
 #define MATCH				8
 //#else
 
-//HYPOV8 RENAMED MATCH DEFINE
-/*
-#define DM_GAME_SETUP			0 //free for all DM
-#define DM_GAME_SPAWNING	1 //spawn players right b4 dm starts
-#define DM_GAME_RUNNING		2 //game is active and DM
 
-#define TEAM_GAME_SETUP			3 //command used?
-#define TEAM_PREGAME		4 //server command "matchstart"
-#define TEAM_GAME_SPAWNING	5 //spawn players right b4 teamplay starts
-#define TEAM_GAME_RUNNING	6 //game is active and TEAMPLAY
-
-#define	ENDGAME				7
-#define	ENDGAMEVOTE			8
-*/
-
+// ACEBOT_ADD
 #define for_each_player_inc_bot(JOE_BLOGGS,INDEX)\
 for(INDEX=1;INDEX<=(int)maxclients->value;INDEX++ )\
 	if((JOE_BLOGGS=&g_edicts[INDEX])!=0 &&JOE_BLOGGS->inuse &&\
 	JOE_BLOGGS->client && JOE_BLOGGS->client->pers.connected)
-// ACEBOT_ADD
-#define for_each_player_not_bot(JOE_BLOGGS,INDEX)\
+// ACEBOT_END
+
+#define for_each_player(JOE_BLOGGS,INDEX)\
 for(INDEX=1;INDEX<=(int)maxclients->value;INDEX++)\
 	if((JOE_BLOGGS=&g_edicts[INDEX])!=0 && JOE_BLOGGS->inuse && JOE_BLOGGS->client &&\
 	JOE_BLOGGS->client->pers.connected && !JOE_BLOGGS->acebot.is_bot)
-// ACEBOT_END
 
-#endif
 
 #define PRE_MATCH_TIME (int)sv_pretime->value*10 //60 //default 350
 #define PRE_MATCH_TIME_BM (int)sv_pretimebm->value*10 //60 //default 350
@@ -150,7 +133,7 @@ for(INDEX=1;INDEX<=(int)maxclients->value;INDEX++)\
 #define PLAYING				0
 
 // the "gameversion" client command will print this plus compile date
-#define	GAMEVERSION	"Botmatch.v39.3" //	"MM2.0 +lagless +acebot +hitmen" //hypov8 gamename
+#define	GAMEVERSION	"Botmatch.v39.5" //	"MM2.0 +lagless +acebot +hitmen" //hypov8 gamename
 
 // protocol bytes that can be directly added to messages
 #define	svc_muzzleflash		1
@@ -218,6 +201,7 @@ for(INDEX=1;INDEX<=(int)maxclients->value;INDEX++)\
 
 
 #define	FRAMETIME		0.1
+#define	FRAMERATE		10 // mm2.1
 
 // memory tags to allow dynamic memory to be cleaned up
 #define	TAG_GAME	765		// clear when unloading the dll
@@ -437,7 +421,12 @@ typedef struct
 
 	// items
 	int			num_items;
-	// BEGIN HITMEN
+
+// ACEBOT_ADD
+	int			bot_debug_mode;
+// ACEBOT_END
+
+// BEGIN HITMEN
 	int			Current_Weapon;
 	int			Last_Weapon;
 	int			Num_Weapons;
@@ -446,7 +435,7 @@ typedef struct
 	float		Weapon_Timer_Reset;
 
 	Hm_Weapon_t	HmWeaponsAvailList[MAXHMWEAPONS];	// Which weapons are available.
-	// END
+// END
 } game_locals_t;
 
 
@@ -527,12 +516,14 @@ typedef struct
 	qboolean	bots_spawned; //hypov8 load bots once only while loading players
 	float		bot_lastUdate;
 	qboolean	scoresCalled; //only show scores once
-	qboolean	aceNodesCurupt;
+	int			aceNodesCurupt;
 	int			botsRemoved;
-	int			bot_debug_mode;
+	//int			bot_debug_mode;
 	int			bot_nodesLoaded;
-	int bot_mapFix; //some maps require special treatment 
-	//qboolean debug_mode_origin_ents; //localnode	
+
+	int ace_num_activeBots;
+	int ace_num_activePlayers;
+
 // ACEBOT_END
 
 } level_locals_t;
@@ -862,9 +853,12 @@ extern cvar_t *sv_botpath; //hypov8 disable auto path routing
 extern cvar_t *sv_bot_allow_add; //stops players voting 
 extern cvar_t *sv_bot_allow_skill; //stops players voting 
 
-//extern cvar_t *sv_bot_min; //minimum bots that can be aded
-extern cvar_t *sv_bot_max; //maximum bots that can be aded
+//extern cvar_t *sv_bot_min; //minimum bots that can be added
+extern cvar_t *sv_bot_max; //maximum bots that can be added
 extern cvar_t *sv_bot_max_players; //maximum bots+clients allowed. remove bots if player enters, can add bots above value
+extern cvar_t *sv_bot_restore_team; // //if a bot is removed for player count limit, replace into same team
+extern cvar_t *sv_bot_auto_team; //when 1, will ignore team value set in <levelname>.cfg
+
 extern cvar_t *sv_hitmen;
 extern cvar_t *sv_hook; //add hypov8
 // ACEBOT_END
@@ -1338,6 +1332,8 @@ void G_UnTimeShiftClient( edict_t *ent );
 
 #define NUM_CLIENT_HISTORY 6
 
+
+
 // everything we need to know to backward reconcile
 typedef struct {
 	vec3_t		mins, maxs;
@@ -1641,6 +1637,7 @@ struct gclient_s
 #endif
 
 	int			move_frame;
+	qboolean		trig_noMove; //disable move on trigger_push
 	int			fakeThief;
 	int			mapvote;
 
@@ -1770,6 +1767,8 @@ struct edict_s
 	int			gib_health;
 	int			deadflag;
 	qboolean	show_hostile;
+
+	float		powerarmor_time; //patch
 
 	char		*map;			// target_changelevel
 
@@ -2101,7 +2100,13 @@ extern char cmd_check[8];
 
 //void cprintf(edict_t *ent, int printlevel, char *fmt, ...); hypov8 disabled mm2.0
 
-#define KICKENT(ent,mess) {if (!ent->client->resp.kickdelay) {ent->client->resp.kickmess=mess;ent->client->resp.kickdelay=2;}}
+#define KICKENT(ent,mess) { \
+	if (!ent->client->resp.kickdelay) \
+	{ \
+		ent->client->resp.kickmess=mess;  \
+		ent->client->resp.kickdelay=2; \
+	} \
+}
 
 /*
 	The Kingpin client can download models/skins/maps/textures but its support for

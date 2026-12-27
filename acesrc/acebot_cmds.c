@@ -65,7 +65,7 @@
 //===================================================================
 //hypo add voting options
 
-// ACEBOT_ADD //MENU
+// MENU
 #define MENU_Y_START 20 //menu height
 #define MENU_Y_COUNT 11 //headder= +2 (max list items)
 
@@ -74,6 +74,9 @@
 #define MENU_YEL "773"
 #define MENU_ORANGE "752"
 #define MENU_GREY "777"
+
+char VoteBotRemoveName[8][32];
+float menuBotSkill; //hypov8 global skill. for menu
 
 //key names
 static const char *menu_str[] ={
@@ -422,11 +425,15 @@ void ACECM_BotScoreboardSkill(edict_t *ent) //SCORE_BOT_SKIL
 //hypo vote add bot
 static void Cmd_VoteAddBot_f(edict_t *ent, int teamUse)
 {
-	int i, count;
+	int i, count, num_players, num_bots;
 	edict_t *dude;
 	char	*s = '\0';
 	char *team = '\0';
 
+
+	ACEAI_CalculatePlayerCounts();
+	num_players =level.ace_num_activePlayers;
+	num_bots =  level.ace_num_activeBots;
 
 	if (!sv_bot_allow_add->value)	{
 		safe_cprintf(ent, PRINT_HIGH, "Clients NOT allowed to add bots\n");
@@ -440,7 +447,7 @@ static void Cmd_VoteAddBot_f(edict_t *ent, int teamUse)
 		safe_cprintf(ent, PRINT_HIGH, "Maximum Bots Reached\n");
 		return;
 	}
-	if (sv_bot_max_players->value && (num_bots +num_players) >= ((int)sv_bot_max_players->value-1))	{
+	if (sv_bot_max_players->value && (num_bots +num_players) >= ((int)sv_bot_max_players->value))	{
 		safe_cprintf(ent, PRINT_HIGH, "Maximum BotPlayers Reached\n");
 		return;
 	}
@@ -472,7 +479,7 @@ static void Cmd_VoteAddBot_f(edict_t *ent, int teamUse)
 	if (level.voteset == NO_VOTES)
 	{
 		count = 0;
-		for_each_player_not_bot(dude, i)// ACEBOT_ADD
+		for_each_player(dude, i)
 		{
 			dude->client->resp.vote = 0;
 			count++;
@@ -483,8 +490,8 @@ static void Cmd_VoteAddBot_f(edict_t *ent, int teamUse)
 			//safe_bprintf(PRINT_HIGH, "%s allowed to change map.\n", ent->client->pers.netname);
 			gi.dprintf("Vote AddBot by: %s accepted.\n", ent->client->pers.netname);
 			safe_cprintf(ent, PRINT_CHAT, "¡­%s allowed to add bot.\n", ent->client->pers.netname);
-			//ACESP_SpawnBot(team, "\0", "\0", NULL);
-			ACESP_SpawnBot_Random(team, "\0", "\0", NULL);
+			//ACESP_SpawnBot("\0", "\0", team, NULL);
+			ACESP_SpawnBot_Random("\0", "\0", team, 1.0f);
 			return;
 		}						//¡¢£¤¥¦§¨©ª«¬­­
 		safe_bprintf(PRINT_CHAT, "%s has requested to add a bot.\n\nPLEASE VOTE\n\n", ent->client->pers.netname);
@@ -507,10 +514,14 @@ static void Cmd_VoteAddBot_f(edict_t *ent, int teamUse)
 //hypo vote remove bot
 void Cmd_VoteRemoveBot_f(edict_t *ent, qboolean isMenu, char botnames[32]) //VOTE_REMOVEBOT;
 {
-	int i, count;
+	int i, count, num_bots;
 	edict_t *dude;
 	char		*s;
 	char *name = '\0';
+
+
+	ACEAI_CalculatePlayerCounts();
+	num_bots = level.ace_num_activeBots;
 
 	if (!sv_bot_allow_add->value)	{
 		safe_cprintf(ent, PRINT_HIGH, "Bot Vote Disabled.\n", ent->client->pers.netname);
@@ -576,7 +587,7 @@ void Cmd_VoteRemoveBot_f(edict_t *ent, qboolean isMenu, char botnames[32]) //VOT
 	if (level.voteset == NO_VOTES)
 	{
 		count = 0;
-		for_each_player_not_bot(dude, i)// ACEBOT_ADD
+		for_each_player(dude, i)
 		{
 			dude->client->resp.vote = 0;
 			count++;
@@ -606,7 +617,7 @@ void Cmd_VoteRemoveBot_f(edict_t *ent, qboolean isMenu, char botnames[32]) //VOT
 
 }
 
-//hypo vote skill
+//hypov8 vote skill
 void Cmd_VoteSkill_f(edict_t *ent, qboolean usedMenu) //VOTE_BOTSKILL;
 
 {
@@ -641,7 +652,7 @@ void Cmd_VoteSkill_f(edict_t *ent, qboolean usedMenu) //VOTE_BOTSKILL;
 	if (level.voteset == NO_VOTES)
 	{
 		count = 0;
-		for_each_player_not_bot(dude, i)// ACEBOT_ADD
+		for_each_player(dude, i)
 		{
 			dude->client->resp.vote = 0;
 			count++;
@@ -1057,23 +1068,23 @@ void ACECM_BotDebug(changeState)
 	edict_t	*doot;
 
 	//if (changeState) //toggle mode
-		level.bot_debug_mode = level.bot_debug_mode?  0 : 1;
+	game.bot_debug_mode = game.bot_debug_mode?  0 : 1;
 
 
-	if (level.bot_debug_mode)
+	if (game.bot_debug_mode)
 	{
 		safe_bprintf(PRINT_MEDIUM, " ACE: Debug Mode On\n");
 		if (teamplay->value)
 		{
 			gi.configstring (CS_STATUSBAR, va("%s%s",
-				teamplay->value == 4 ? teamplayDM_statusbar : teamplay_statusbar, botStatusbar));
+				(int)teamplay->value == 4 ? teamplayDM_statusbar : teamplay_statusbar, botStatusbar));
 		}
 		else
 		{
 			gi.configstring(CS_STATUSBAR,va("%s%s",dm_statusbar,botStatusbar));
 		}
 
-		for_each_player_not_bot(doot, i)// ACEBOT_ADD
+		for_each_player(doot, i)
 		{
 			//sv botdebug on
 			//safe_cprintf(doot, PRINT_MEDIUM, "0=MOVE 1=LADDER 2=PLATFORM 3=TELEPORTER 4=ITEM 5=WATER 7=JUMP\n");
@@ -1081,7 +1092,7 @@ void ACECM_BotDebug(changeState)
 			/*	safe_cprintf(doot, PRINT_MEDIUM, " \n");*/
 			safe_cprintf(doot, PRINT_MEDIUM,
 				"ƒ†====================\n"
-				"ƒ† findnode gets closes #node\n"
+				"ƒ† findnode gets closest #node\n"
 				"ƒ†   then copys # to movenode\n"
 				"ƒ† movenode copys #node to player origin\n"
 				"ƒ†====================\n\n");
@@ -1099,7 +1110,7 @@ void ACECM_BotDebug(changeState)
 	}
 	else //if (changeState)
 	{
-		for_each_player_not_bot(doot, i)// ACEBOT_ADD
+		for_each_player(doot, i)
 		{
 			gi.WriteByte(13);
 			gi.WriteString(
@@ -1115,7 +1126,7 @@ void ACECM_BotDebug(changeState)
 		if (teamplay->value)
 		{
 			gi.configstring (CS_STATUSBAR, va("%s%s%s%s%s%s",
-				teamplay->value == 4 ? teamplayDM_statusbar : teamplay_statusbar,"\"",team_names[1],"\" \"",team_names[2],"\" "));
+				(int)teamplay->value == 4 ? teamplayDM_statusbar : teamplay_statusbar,"\"",team_names[1],"\" \"",team_names[2],"\" "));
 		}
 		else
 		{
@@ -1141,15 +1152,22 @@ void ACECM_BotAdd(char *name, char *skin, char *team, char *skill)
 			_skill = 2.0f;
 
 		if (teamplay->value) // name, skin, team 
-			ACESP_SpawnBot(team, name, skin, NULL, _skill); //sv addbot thugBot "male_thug/009 031 031" dragon 1.0
-		else // name, skin			
-			ACESP_SpawnBot("\0", name, skin, NULL, _skill); //sv addbot thugBot "male_thug/009 031 031" null 1.0
+			ACESP_SpawnBot(
+			name,
+			skin,
+			team,
+			_skill); //sv addbot thugBot "male_thug/009 031 031" dragon 1.0
+		else // name, skin
+			ACESP_SpawnBot(
+			name,
+			skin,
+			"\0",
+			_skill); //sv addbot thugBot "male_thug/009 031 031" null 1.0
 	}
 	else	//message if bot failed
 		gi.dprintf("Cannot use addbot right now");
 
 }
-//end hypov8
 
 void ACECM_Menu_f(edict_t *ent)
 {
@@ -1167,9 +1185,7 @@ void ACECM_Menu_f(edict_t *ent)
 
 	DeathmatchScoreboard(ent);
 }
-// ACEBOT_END
 
-// ACEBOT_ADD
 void ACECM_SetBotSkill_f(edict_t *ent, char *value) //add hypov8
 {
 	if (ent->client->pers.admin > NOT_ADMIN)
@@ -1202,7 +1218,6 @@ void ACECM_SetBotSkill_f(edict_t *ent, char *value) //add hypov8
 	else
 		gi.cprintf(ent, PRINT_HIGH, "You do not have admin, but botskill is %d of 10 (sv_botskill %s)\n", ACECM_ReturnBotSkillWeb(), sv_botskill->string);
 }
-// ACEBOT_END
 
 
 ///////////////////////////////////////////////////////////////////////
@@ -1211,7 +1226,7 @@ void ACECM_SetBotSkill_f(edict_t *ent, char *value) //add hypov8
 qboolean ACECM_Commands(edict_t *ent)
 {
 	char	*cmd;
-	short	node = INVALID;
+	short	node;
 
 	//hypo bot wont use console
 	if (ent->acebot.is_bot)
@@ -1233,7 +1248,7 @@ qboolean ACECM_Commands(edict_t *ent)
 	//else if (Q_stricmp(cmd, "votebotcount") == 0)		//hypo todo:
 	//	Cmd_VoteBotCount_f(ent); 
 
-	else if (!level.bot_debug_mode)
+	else if (!game.bot_debug_mode)
 		return false;
 
 
@@ -1250,27 +1265,27 @@ qboolean ACECM_Commands(edict_t *ent)
 		}
 		ent->acebot.pm_last_node = ACEND_AddNode(ent, atoi(gi.argv(1)), false);
 		if (!sv_botpath->value)
-			ent->acebot.pm_last_node = INVALID; //prevent bug when re'enable sv_botpath
+			ent->acebot.pm_last_node = BOTNODE_INVALID; //prevent bug when re'enable sv_botpath
 	}
 	else if (Q_stricmp(cmd, "removelink") == 0){
 		ACEND_RemoveNodeEdge(ent, atoi(gi.argv(1)), atoi(gi.argv(2)));
 		return true;
 	}
 	else if(Q_stricmp (cmd, "addlink") == 0)
-		ACEND_UpdateNodeEdge(atoi(gi.argv(1)), atoi(gi.argv(2)), false, false, false, false);
+		ACEND_UpdateNodeEdge(ent, atoi(gi.argv(1)), atoi(gi.argv(2)), false, false, false, false);
 	else if(Q_stricmp (cmd, "showpath") == 0)
     	ACEND_ShowPath(ent,atoi(gi.argv(1)));
 	else if (Q_stricmp(cmd, "localnode") == 0) //hypov8 add. show nodes close by
 	{
-		if (level.bot_debug_mode != 2){
+		if (game.bot_debug_mode != 2){
 			gi.dprintf("%s enabled localnode\n", ent->client->pers.netname);
 			safe_cprintf(ent, PRINT_MEDIUM, "findlocalnode ON\n");
-			level.bot_debug_mode = 2;
+			game.bot_debug_mode = 2;
 		}
 		else{
 			gi.dprintf("%s disabled localnode\n", ent->client->pers.netname);
 			safe_cprintf(ent, PRINT_MEDIUM, "findlocalnode OFF\n");
-			level.bot_debug_mode = 1;
+			game.bot_debug_mode = 1;
 		}
 	}
 	else if(Q_stricmp (cmd, "findnode") == 0)
@@ -1278,7 +1293,7 @@ qboolean ACECM_Commands(edict_t *ent)
 		char strWrite[MAX_INFO_STRING];
 
 		node = ACEND_FindClosestNode(ent,BOTNODE_DENSITY, BOTNODE_ALL);
-		if (node != INVALID){
+		if (node != BOTNODE_INVALID){
 			if (dedicated->value)
 				gi.dprintf("node: %d type: %d x: %f y: %f z %f\n", node, nodes[node].type, nodes[node].origin[0], nodes[node].origin[1], nodes[node].origin[2]);
 			safe_cprintf(ent, PRINT_MEDIUM, "node: %d type: %d x: %f y: %f z %f\n", node, nodes[node].type, nodes[node].origin[0], nodes[node].origin[1], nodes[node].origin[2]);
@@ -1306,11 +1321,7 @@ qboolean ACECM_Commands(edict_t *ent)
 			return true;
 		node = atoi(nodeStr);
 
-		x = atof(gi.argv(2));
-		y = atof(gi.argv(3));
-		z = atof(gi.argv(4));
-
-		if (node == INVALID)
+		if (node <= BOTNODE_INVALID || node >  BOTNODE_ALL)
 			return true;
 
 		//add hypov8 only allow to move general nodes
@@ -1320,11 +1331,15 @@ qboolean ACECM_Commands(edict_t *ent)
 			&& nodes[node].type != BOTNODE_GRAPPLE)
 			return true;
 
+		x = atof(gi.argv(2));
+		y = atof(gi.argv(3));
+		z = atof(gi.argv(4));
+
 		//hypov8 no node location specified, will use current player location
 		if (!x && !y && !z)
 		{
 			VectorCopy(ent->s.origin, nodes[node].origin);
-			nodes[node].origin[2] += BOTNODE_SHIFT;
+			nodes[node].origin[2] += BOTNODE_SHIFT; //move node up
 
 			if (dedicated->value) //hypov8 todo: dont use debug in dedicated?
 				gi.dprintf("node: %d moved to x: %f y: %f z %f\n",
@@ -1360,6 +1375,7 @@ qboolean ACECM_Commands(edict_t *ent)
 void ACECM_LevelEnd(void)
 {
 	ACEND_SaveNodes();
+	ACESP_ConfigCvarReset();
 }
 
 ///////////////////////////////////////////////////////////////////////

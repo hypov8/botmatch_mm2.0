@@ -61,7 +61,7 @@ edict_t *GetAdmin()
 	int		i;
 	edict_t	*doot;
 
-	for_each_player_not_bot(doot, i)// ACEBOT_ADD
+	for_each_player(doot, i)
 	{
 		if (doot->client->pers.admin > NOT_ADMIN)
 			return doot;
@@ -105,7 +105,7 @@ void MatchSetup () // Places the server in prematch mode
 	level.modeset = MATCHSETUP;
 	level.startframe = level.framenum;
 
-	for_each_player_not_bot(self, i)// ACEBOT_ADD
+	for_each_player(self, i)
 	{
 		self->client->showscores = SCOREBOARD;
 		self->client->resp.scoreboard_frame = 0;
@@ -212,7 +212,7 @@ void MatchStart()  // start the match
 
 	G_ClearUp ();
 
-	for_each_player_inc_bot(ent, i)
+	for_each_player_inc_bot(ent, i)// ACEBOT_ADD
 	{
 		ent->client->resp.idle = level.framenum;
 		ent->client->resp.time = 0;
@@ -260,9 +260,9 @@ void SpawnPlayers ()  // spawn players - 2 per server frame (1 per team) in hope
 		if (self->client->pers.spectator == SPECTATING)
 			continue;
 
-// ACEBOT_ADD				
-			if (self->acebot.is_bot)
-				continue;//hypov8 todo: check this
+// ACEBOT_ADD
+		if (self->acebot.is_bot)
+			continue;//hypov8 todo: check this
 // ACEBOT_END	
 
 		if (teamplay->value)
@@ -272,22 +272,24 @@ void SpawnPlayers ()  // spawn players - 2 per server frame (1 per team) in hope
 				team1 = true;
 				ClientBeginDeathmatch( self );
 				self->client->resp.is_spawn = true;
-				if (++c == 2) break;
+				if (++c == 2) 
+					break;
 			}
 			if ((self->client->pers.team == 2) && (!team2))
 			{
 				team2 = true;
 				ClientBeginDeathmatch( self );
 				self->client->resp.is_spawn = true;
-				if (++c == 2) break;
+				if (++c == 2) 
+					break;
 			}
 		}
 		else
 		{
-
 			ClientBeginDeathmatch( self );
 			self->client->resp.is_spawn = true;
-			if (++c == 2) break;
+			if (++c == 2) 
+				break;
 		}
 	}
 	if (!c)
@@ -309,7 +311,7 @@ void Start_Match () // Starts the match
 	level.modeset = MATCHSPAWN;
 	level.startframe = level.framenum;
 	level.is_spawn = false;
-	for_each_player_not_bot(self, i)// ACEBOT_ADD
+	for_each_player(self, i)
 	{
 		safe_centerprintf(self, "The match has begun!");
 		self->client->resp.is_spawn = false;
@@ -337,7 +339,7 @@ void Start_Pub () // Starts a public game
 	level.modeset = PUBLICSPAWN;
 	level.startframe = level.framenum;
 	level.is_spawn = false;
-	for_each_player_not_bot(self, i)// ACEBOT_ADD
+	for_each_player(self, i)
 	{
 		safe_centerprintf(self, "Let the fun begin!");
 		self->client->resp.is_spawn = false;
@@ -443,13 +445,14 @@ void CheckAllPlayersSpawned () // when starting a match this function is called 
 {
 	level.startframe = level.framenum; // delay clock until all players have spawned
 
+// ACEBOT_ADD
 	//fix bug where a player can land on entities at spawn and make item invalid
 	if (!level.bot_nodesLoaded)
 	{
-		ACEND_InitNodes();
 		ACEND_LoadNodes();
 		level.bot_nodesLoaded = true;
 	}
+// ACEBOT_END
 
 	SpawnPlayers ();
 	if (level.is_spawn)
@@ -473,7 +476,7 @@ void CheckIdleMatchSetup () // restart the server if its empty in matchsetup mod
 	int		i;
 	edict_t	*doot;
 
-	for_each_player_not_bot(doot, i)// ACEBOT_ADD
+	for_each_player(doot, i)
 	{ //hypov8 bots count??
 		count++;
 	}
@@ -520,8 +523,11 @@ calls Start_DM()
 */
 void CheckStartPub () // 35 second countdown before server starts
 {
-
-	if (level.framenum >= level.pregameframes)
+#ifdef HYPODEBUG
+	if (level.framenum > 10) //some items are still SOLID_NOT. failes to create item nodes
+#else
+	if (level.framenum > 10 && level.framenum > level.pregameframes)
+#endif
 	{
 		Start_Pub ();	
 		return;
@@ -543,29 +549,25 @@ void CheckEndMatch () // check if time,frag,cash limits have been reached in a m
 	int		count = 0;
 	edict_t	*doot;
 
-    // snap - team tags
+	// snap - team tags
 	if (!manual_tagset && (level.framenum % 100) == 0)
 		getTeamTags();
 
-	for_each_player_inc_bot(doot, i)
-		count++;
-		
-// ACEBOT_ADD
-	if (count && !level.bots_spawned)
+	for_each_player_inc_bot(doot, i)// ACEBOT_ADD
 	{
-		//ACEND_InitNodes();
-		//ACEND_LoadNodes();
-		ACESP_LoadBots();
-		level.bots_spawned = true;
+		count++;
 	}
-// ACEBOT_END
-		
 		
 	if (count == 0)
 	{
 		ResetServer (false);
 		return;
 	}
+
+// ACEBOT_ADD
+	//only spawn bots when a human is active
+	ACESP_CheckSpawnBots();
+// ACEBOT_END
 
 	if ((int)teamplay->value == 1)
 	{
@@ -817,7 +819,7 @@ void getTeamTags()
 	char		teamTag[2][12];
 	int			teamTagsFound[2]= { FALSE, FALSE };
 
-	for_each_player_inc_bot(doot, i)
+	for_each_player_inc_bot(doot, i)// ACEBOT_ADD
 	{
 		int team = doot->client->pers.team;
 		if (team && namesLen[team-1] < 64)

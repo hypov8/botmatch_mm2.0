@@ -62,14 +62,14 @@
 
 #include "../g_hitmen.h"
 
-// flags
-qboolean newmap=true;
 
 // Total number of nodes that are items
-///int numitemnodes; 
+int numitemnodes; 
 
 // Total number of nodes
 short numnodes=0;
+
+//botNodeFile_t navFile; //todo
 
 //set max hook nodes
 int numnodesHook;
@@ -90,12 +90,20 @@ short show_path_to = -1;
 botnode_t nodes[MAX_BOTNODES]; 
 short path_table[MAX_BOTNODES][MAX_BOTNODES];
 
+//nav file path
+char *navFolder = "nav";
+
 //hypov8 global trigger_push
 //qboolean UseTrigPushConnect;
 
 ///////////////////////////////////////////////////////////////////////
 // NODE INFORMATION FUNCTIONS
 ///////////////////////////////////////////////////////////////////////
+
+short ACEND_GetNextNode(short current, short goal)
+{
+	return path_table[current][goal];
+}
 
 ///////////////////////////////////////////////////////////////////////
 // Determin cost of moving from one node to another
@@ -106,8 +114,8 @@ int ACEND_FindCost(short from, short to)
 	int cost=1; // Shortest possible is 1
 
 	// If we can not get there then return invalid
-	if (path_table[from][to] == INVALID) //hypo skiped? why? added short to int
-		return INVALID;
+	if (path_table[from][to] == INVALID_PATH) //hypo skiped? why? added short to int
+		return 0;
 
 	// Otherwise check the path and return the cost
 	curnode = path_table[from][to];
@@ -116,17 +124,17 @@ int ACEND_FindCost(short from, short to)
 	while(curnode != to)
 	{
 		curnode = path_table[curnode][to];
-		if(curnode == INVALID) // something has corrupted the path abort
-			return INVALID;
+		if(curnode == INVALID_PATH) // something has corrupted the path abort
+			return 0;
 
 		//stop routing via graple points
 		if (!sv_hook->value && !HmHookAvailable && nodes[curnode].type == BOTNODE_GRAPPLE)
-			return INVALID;
+			return 0;
 
 		cost++;
 
 		if (cost >= (int)numnodes) // add hypov8. something has corrupted the path abort 999?
-			return INVALID;
+			return 0;
 	}
 	
 	return cost;
@@ -150,9 +158,9 @@ float VectorDistanceFlat(vec3_t vec1, vec3_t vec2)
 short ACEND_FindClosestReachableNode(edict_t *self, int range, short type)
 {
 	short i;
-	float closest = 99999;
+	float closest = 999999.0f;
 	float dist;
-	short node=INVALID;
+	short node=BOTNODE_INVALID;
 	vec3_t v, nodeShiftDn;
 	trace_t tr;
 	float rng;
@@ -192,8 +200,9 @@ short ACEND_FindClosestReachableNode(edict_t *self, int range, short type)
 			{
 				// make sure it is visible
 				tr = gi.trace(self->s.origin, mins, maxs, nodeShiftDn, self, /*MASK_OPAQUE*/ MASK_BOT_SOLID_FENCE);
-				if(tr.fraction == 1.0)
-				{
+				if(tr.fraction == 1.0) 
+				{	// note: this can cause ledges with node below to be closest. as feet are raised.
+					//       but feet need to be raised to find stairs/slopes
 					node = i;
 					closest = dist;
 				}
@@ -210,8 +219,9 @@ short ACEND_FindClosestReachableNode(edict_t *self, int range, short type)
 						node = i;
 						closest = dist;
 					}
-					else if (self->groundentity && self->groundentity->use != Use_Plat
-						&& (nodeShiftDn[2] + 18) > self->s.origin[0]) //hypov8 jump?
+					else if (self->groundentity 
+						&& self->groundentity->use != Use_Plat
+						&& (nodeShiftDn[2] + 18) > self->s.origin[2]) //hypov8 jump?
 					{
 						vec3_t  jumpHeight;
 						VectorCopy(self->s.origin, jumpHeight);
@@ -241,9 +251,9 @@ short ACEND_FindClosestReachableNode(edict_t *self, int range, short type)
 short ACEND_FindClosestNode(edict_t *self, int range, short type)
 {
 	short i;
-	float closest = 99999;
+	float closest = 999999.0f;
 	float dist;
-	short node = INVALID;
+	short node = INVALID_BOTNODE;
 	vec3_t v;
 	float rng;
 
@@ -282,13 +292,13 @@ void ACEND_SetGoal(edict_t *self, short goal_node, edict_t *goal_ent)
 	self->acebot.node_goal = goal_node;
 	node = ACEND_FindClosestReachableNode(self, BOTNODE_DENSITY_LRG, BOTNODE_ALL);
 	
-	if(node == INVALID)
+	if(node == BOTNODE_INVALID)
 		return;
 	
-	if (level.bot_debug_mode == 1) //add hypo stop console nag when localnode is on )
+	if (game.bot_debug_mode == 1) //add hypo stop console nag when localnode is on )
 		debug_printf("%s new start node selected %d\n",self->client->pers.netname,node);
 	
-	self->acebot.node_ent = goal_ent;//ahh hypov8 
+	self->acebot.node_ent = goal_ent;//add hypov8 
 	self->acebot.node_current = node;
 	self->acebot.node_next = self->acebot.node_current; // make sure we get to the nearest node first
 	self->acebot.node_timeout = 0;
@@ -301,23 +311,23 @@ void ACEND_SetGoal(edict_t *self, short goal_node, edict_t *goal_ent)
 ///////////////////////////////////////////////////////////////////////
 qboolean ACEND_FollowPath(edict_t *self)
 {
-	vec3_t playerOrg, nextNodeOrig, currNodeOrig;
+	vec3_t playerOrg, nextNodeOrig; // , currNodeOrig;
 	float vLen, vFlat;
 	int nodeTimeOut = 30;
 	qboolean isPlatTop = false;
 	qboolean isAtNode = false;
 	short nextNodeType = nodes[self->acebot.node_next].type;
-	short currNodeType = nodes[self->acebot.node_current].type;
-
+	//short currNodeType = nodes[self->acebot.node_current].type;
+	//hypov8 todo might be invalid index
 	VectorCopy(nodes[self->acebot.node_next].origin, nextNodeOrig);
-	VectorCopy(nodes[self->acebot.node_next].origin, currNodeOrig);
+	//VectorCopy(nodes[self->acebot.node_next].origin, currNodeOrig);
 
 
 
 #if 1 //def HYPODEBUG //defined in project DEBUG
 	//////////////////////////////////////////
 	// Show the path (uncomment for debugging)
-	if (level.bot_debug_mode == 1) //hypov8 disable path lines, to many overflows
+	if (game.bot_debug_mode == 1)
 	{
 		show_path_from = self->acebot.node_current;
 		show_path_to = self->acebot.node_goal;
@@ -344,9 +354,11 @@ qboolean ACEND_FollowPath(edict_t *self)
 	}
 		
 	//hypov8 check plate. fix for plate with hand rails
-	if (nodes[self->acebot.node_current].type == BOTNODE_PLATFORM)	{
+	if (nodes[self->acebot.node_current].type == BOTNODE_PLATFORM)
+	{
 		int i;
-		for (i = 0; i < num_items; i++)		{
+		for (i = 0; i < num_items; i++)
+		{
 			if (item_table[i].node == self->acebot.node_current)			{
 				if (item_table[i].ent && item_table[i].ent->moveinfo.state == STATE_TOP)
 					isPlatTop = true;
@@ -359,8 +371,6 @@ qboolean ACEND_FollowPath(edict_t *self)
 	VectorCopy(self->s.origin, playerOrg);
 	playerOrg[2] += 8; //shift up!
 
-
-
 	// Are we there yet?
 	if (nextNodeType != BOTNODE_GRAPPLE)
 	{
@@ -370,7 +380,7 @@ qboolean ACEND_FollowPath(edict_t *self)
 			||(vFlat < 28 && nextNodeType == BOTNODE_TELEPORTER)) //hypov8 added for BOTNODE_TELEPORTER 28 to fix issue
 		{
 			float height = nextNodeOrig[2]-playerOrg[2];
-			if (height < 16 &&	height > -32)
+			if (height > -32 && height < 17) //stepup=16, 
 				isAtNode = true;
 			else if (height > 128 && nextNodeType != BOTNODE_PLATFORM) //did we fall?
 				return false;
@@ -395,7 +405,7 @@ qboolean ACEND_FollowPath(edict_t *self)
 
 		if (self->acebot.node_next == self->acebot.node_goal)
 		{
-			if (level.bot_debug_mode == 1) //add hypo stop console nag when localnode is on 
+			if (game.bot_debug_mode == 1) //add hypo stop console nag when localnode is on 
 				debug_printf("%s reached goal!\n", self->client->pers.netname);
 			if (self->acebot.isChasingEnemy)
 			{
@@ -413,11 +423,39 @@ qboolean ACEND_FollowPath(edict_t *self)
 		}
 	}
 
-	if (self->acebot.node_current == INVALID || self->acebot.node_next == INVALID)
+	if (self->acebot.node_current == BOTNODE_INVALID || self->acebot.node_next == BOTNODE_INVALID)
 		return false;
 
+
+	/////////////////////////////
 	// Set bot's movement vector
 	VectorSubtract(nodes[self->acebot.node_next].origin, playerOrg, self->acebot.move_vector);
+
+
+	//smooth look direction
+	if ( nodes[self->acebot.node_next].type == BOTNODE_MOVE)
+	{
+		//start turning towards node ahead of us
+		if (self->acebot.state == BOTSTATE_MOVE 
+			&& self->movetarget == NULL 
+			&& self->acebot.node_next != self->acebot.node_goal)
+		{
+			short nodeNext2 = path_table[self->acebot.node_next][ self->acebot.node_goal];
+			if (nodeNext2 != BOTNODE_INVALID)
+			{
+				vec3_t newDir;
+				float factor;
+				float v = VectorDistanceFlat(self->s.origin, nodes[self->acebot.node_next].origin);
+				if (v < 80)
+				{
+					factor = (v / 80);
+					factor = 1.0f - (factor*0.5f +0.5f); //0.0 to 1.0
+					VectorSubtract(nodes[nodeNext2].origin, nodes[self->acebot.node_next].origin, newDir);
+					VectorMA(self->acebot.move_vector, factor, newDir, self->acebot.move_vector);
+				}
+			}
+		}
+	}
 
 	return true;
 }
@@ -466,12 +504,12 @@ void ACEND_GrapFired(edict_t *self) //hypo todo: hitmen
 	{
 		// Look for the closest node of type grapple
 		closest_node = ACEND_FindClosestReachableNode(self,BOTNODE_DENSITY, BOTNODE_GRAPPLE);
-		if(closest_node == INVALID && numnodesHook < NODE_HOOK_MAXCOUNT) // we need to drop a node
+		if(closest_node == BOTNODE_INVALID && numnodesHook < NODE_HOOK_MAXCOUNT) // we need to drop a node
 		{	
 			closest_node = ACEND_AddNode(self,BOTNODE_GRAPPLE, false);
 			 
 			// Add an edge
-			ACEND_UpdateNodeEdge(self->owner->acebot.pm_last_node, closest_node, false, false, false, false);
+			ACEND_UpdateNodeEdge(self, self->owner->acebot.pm_last_node, closest_node, false, false, false, false);
 		
 			self->owner->acebot.pm_last_node = closest_node;
 		}
@@ -501,7 +539,7 @@ void ACEND_HookActivate(edict_t *self)
 	else
 	{
 		self->acebot.pm_hookActive = 2; //invalid. already in air
-		self->acebot.pm_last_node = INVALID;
+		self->acebot.pm_last_node = BOTNODE_INVALID;
 	}
 }
 
@@ -518,7 +556,7 @@ void ACEND_HookDeActivate(edict_t *self)
 	if (self->groundentity || !sv_botpath->value || !self->acebot.PM_firstPlayer)
 	{
 		self->acebot.pm_hookActive = 0;
-		self->acebot.pm_last_node = INVALID;
+		self->acebot.pm_last_node = BOTNODE_INVALID;
 		return;
 	}
 
@@ -541,10 +579,10 @@ void ACEND_HookDeActivate(edict_t *self)
 			if (self->acebot.pm_hookActive == 1)
 			{
 				closest_node = ACEND_FindClosestReachableNode(hook, BOTNODE_DENSITY, BOTNODE_GRAPPLE);
-				if(closest_node == INVALID && numnodesHook < NODE_HOOK_MAXCOUNT) // we need to drop a node
+				if(closest_node == BOTNODE_INVALID && numnodesHook < NODE_HOOK_MAXCOUNT) // we need to drop a node
 					closest_node = ACEND_AddNode(hook, BOTNODE_GRAPPLE, false);
 
-				ACEND_UpdateNodeEdge(self->acebot.pm_last_node, closest_node, false, false, true, false);
+				ACEND_UpdateNodeEdge(self, self->acebot.pm_last_node, closest_node, false, false, true, false);
 				self->acebot.pm_last_node = closest_node;
 				self->acebot.pm_hookActive = 0;
 				return;
@@ -559,7 +597,7 @@ void ACEND_HookDeActivate(edict_t *self)
 
 	//cant find hook
 	self->acebot.pm_hookActive = 0;
-	self->acebot.pm_last_node = INVALID;
+	self->acebot.pm_last_node = BOTNODE_INVALID;
 }
 
 
@@ -576,7 +614,8 @@ static qboolean ACEND_PM_CheckForLadder(edict_t *self)
 	vec3_t ladderMin = { -16, -16, 16 }; //hypov8 dont add nodes above the top of ladder
 	vec3_t ladderMax = { 16, 16, 48 };
 
-	if (self->client->ps.pmove.pm_type != PM_NORMAL || self->movetype == MOVETYPE_NOCLIP)
+	if (self->client->ps.pmove.pm_type != PM_NORMAL 
+		|| self->movetype == MOVETYPE_NOCLIP)
 		return false;
 
 	if (!self->groundentity && self->velocity[2] > 20)
@@ -592,11 +631,11 @@ static qboolean ACEND_PM_CheckForLadder(edict_t *self)
 		if (tr.contents & CONTENTS_LADDER)
 		{
 			closest_node = ACEND_FindClosestReachableNode(self, BOTNODE_DENSITY_HALVE, BOTNODE_LADDER);
-			if (closest_node == INVALID)
+			if (closest_node == BOTNODE_INVALID)
 				closest_node = ACEND_AddNode(self, BOTNODE_LADDER, false);
 
-			if (self->acebot.pm_last_node != INVALID && nodes[self->acebot.pm_last_node].origin[2] < nodes[closest_node].origin[2]) //make sure its above us
-				ACEND_UpdateNodeEdge(self->acebot.pm_last_node, closest_node, true, true, true, false);
+			if (self->acebot.pm_last_node != BOTNODE_INVALID && nodes[self->acebot.pm_last_node].origin[2] < nodes[closest_node].origin[2]) //make sure its above us
+				ACEND_UpdateNodeEdge(self, self->acebot.pm_last_node, closest_node, true, true, true, false);
 
 			self->acebot.pm_last_node = closest_node; // set visited to last
 			return true;
@@ -604,7 +643,7 @@ static qboolean ACEND_PM_CheckForLadder(edict_t *self)
 	}
 
 	//add node to top of ladder
-	if (self->acebot.pm_last_node != INVALID && nodes[self->acebot.pm_last_node].type == BOTNODE_LADDER
+	if (self->acebot.pm_last_node != BOTNODE_INVALID && nodes[self->acebot.pm_last_node].type == BOTNODE_LADDER
 		&& nodes[self->acebot.pm_last_node].origin[2] < self->s.origin[2]
 		&& self->groundentity && !self->groundentity->client) //stop placing node if a player is folowing us
 	{
@@ -615,10 +654,10 @@ static qboolean ACEND_PM_CheckForLadder(edict_t *self)
 		{
 			//closest_node = ACEND_FindClosestNode(self, BOTNODE_DENSITY, BOTNODE_LADDER); //hypov8. why did i add this?? move nodes goat top
 			closest_node = ACEND_FindClosestReachableNode(self, BOTNODE_DENSITY_HALVE, BOTNODE_MOVE);// BOTNODE_ALL);
-			if (closest_node == INVALID)
+			if (closest_node == BOTNODE_INVALID)
 				closest_node = ACEND_AddNode(self, BOTNODE_MOVE, false);//BOTNODE_LADDER
 
-			ACEND_UpdateNodeEdge(self->acebot.pm_last_node, closest_node, true, true, false, false);
+			ACEND_UpdateNodeEdge(self, self->acebot.pm_last_node, closest_node, true, true, false, false);
 			self->acebot.pm_last_node = closest_node; // set visited to last
 			return true;
 		}
@@ -654,9 +693,11 @@ void ACEND_PathMap(edict_t *self, qboolean check_jump)
 	//check jump. client command faster then server 10 fps
 	if (check_jump)
 	{
-		if (self->acebot.PM_Jumping == 1 && self->acebot.pm_playerJumpTime < level.framenum
+		if (self->acebot.PM_Jumping == 1 
+			&& self->acebot.pm_playerJumpTime < level.framenum
 			&& !self->acebot.pm_hookActive
-			&&	self->velocity[2] > 100 && self->acebot.pm_last_node != INVALID
+			&& self->velocity[2] > 100 
+			&& self->acebot.pm_last_node != BOTNODE_INVALID
 			&& (nodes[self->acebot.pm_last_node].type == BOTNODE_MOVE
 			|| nodes[self->acebot.pm_last_node].type == BOTNODE_ITEM
 			|| nodes[self->acebot.pm_last_node].type == BOTNODE_JUMP)
@@ -670,7 +711,7 @@ void ACEND_PathMap(edict_t *self, qboolean check_jump)
 				self->acebot.pm_playerJumpTime = level.framenum + 41; //4 secs to do a normal jump
 			else
 			{
-				self->acebot.pm_last_node = INVALID;
+				self->acebot.pm_last_node = BOTNODE_INVALID;
 				return;
 			}
 			//return. or check ladder?
@@ -687,17 +728,20 @@ void ACEND_PathMap(edict_t *self, qboolean check_jump)
 	}
 
 
-	if (   self->deadflag
+	if (  self->deadflag
 		|| self->client->pers.spectator
 		|| self->solid == SOLID_NOT
 		|| self->movetype != MOVETYPE_WALK //noclip
-		|| stopNodeUpdate)//hypov8 acebot spectator??
+		//hypov8 acebot spectator??
+		)
 		return;
-
 
 	// Special node drawing code for debugging
 	if (show_path_to != -1)
 		ACEND_DrawPath();
+
+	if (stopNodeUpdate)
+		return;
 
 	////////////////////////////////////////////////////////
 	// Special check for ladder nodes
@@ -729,8 +773,9 @@ void ACEND_PathMap(edict_t *self, qboolean check_jump)
 	///////////////////////////////////////////////////////
 	if (self->acebot.PM_Jumping ==2)//self->acebot.pm_playerJumpTime >= level.framenum)//if (self->groundentity)	
 	{
-		if (self->acebot.pm_last_node != INVALID
-			&& (nodes[self->acebot.pm_last_node].type == BOTNODE_MOVE
+		if (self->acebot.pm_last_node != BOTNODE_INVALID
+			&& 
+			(nodes[self->acebot.pm_last_node].type == BOTNODE_MOVE
 			|| nodes[self->acebot.pm_last_node].type == BOTNODE_ITEM
 			|| nodes[self->acebot.pm_last_node].type == BOTNODE_JUMP))
 		{
@@ -742,22 +787,22 @@ void ACEND_PathMap(edict_t *self, qboolean check_jump)
 				|| (nodes[self->acebot.pm_last_node].type == BOTNODE_JUMP && nodes[self->acebot.pm_last_node].origin[2] < self->s.origin[2]))
 			{
 				closest_node = ACEND_FindClosestReachableNode(self, BOTNODE_DENSITY_HALVE, BOTNODE_JUMP); //check jump to item
-				if (closest_node != INVALID && self->acebot.pm_last_node != INVALID)
+				if (closest_node != BOTNODE_INVALID && self->acebot.pm_last_node != BOTNODE_INVALID)
 				{
-					ACEND_UpdateNodeEdge(self->acebot.pm_last_node, closest_node, false, true, true, false);
+					ACEND_UpdateNodeEdge(self, self->acebot.pm_last_node, closest_node, false, true, true, false);
 					self->acebot.pm_last_node = closest_node; // set visited to last
 				}
 				else //jump failed, set last node.
 				{
 					closest_node = ACEND_FindClosestReachableNode(self, BOTNODE_DENSITY, BOTNODE_ALL);
-					if (closest_node != INVALID && self->acebot.pm_last_node != INVALID 
+					if (closest_node != BOTNODE_INVALID && self->acebot.pm_last_node != BOTNODE_INVALID 
 						&& nodes[closest_node].origin[2] > (nodes[self->acebot.pm_last_node].origin[2]+16)
 						&& nodes[closest_node].origin[2] <= (nodes[self->acebot.pm_last_node].origin[2]+60)
 						&& VectorDistanceFlat(self->s.origin, nodes[closest_node].origin) < BOTNODE_DENSITY_HALVE
 						&& VectorDistanceFlat(nodes[closest_node].origin, nodes[self->acebot.pm_last_node].origin) < BOTNODE_DENSITY
 						)
 					{
-						ACEND_UpdateNodeEdge(self->acebot.pm_last_node, closest_node, false, true, true, false);
+						ACEND_UpdateNodeEdge(self, self->acebot.pm_last_node, closest_node, false, true, true, false);
 						self->acebot.pm_last_node = closest_node;
 					}
 					else
@@ -765,7 +810,7 @@ void ACEND_PathMap(edict_t *self, qboolean check_jump)
 						if (closest_node != self->acebot.pm_last_node && nodes[closest_node].origin[2] <= (nodes[self->acebot.pm_last_node].origin[2] + 60))
 							self->acebot.pm_last_node = closest_node;
 						else
-							self->acebot.pm_last_node = INVALID;
+							self->acebot.pm_last_node = BOTNODE_INVALID;
 					}
 				}
 			}
@@ -795,7 +840,7 @@ void ACEND_PathMap(edict_t *self, qboolean check_jump)
 		if (distToItem < 48)
 		{
 			closest_node = ACEND_FindClosestReachableNode(self, BOTNODE_DENSITY, BOTNODE_ALL);
-			if (closest_node == INVALID)
+			if (closest_node == BOTNODE_INVALID)
 				closest_node = ACEND_AddNode(self, BOTNODE_MOVE, false);
 
 			distToItem = VectorDistanceFlat(self->s.origin, nodes[closest_node].origin);
@@ -804,17 +849,19 @@ void ACEND_PathMap(edict_t *self, qboolean check_jump)
 				closest_node = ACEND_AddNode(self, BOTNODE_MOVE, false);
 
 			//connect to node directly below grappel
-			ACEND_UpdateNodeEdge(self->acebot.pm_last_node, closest_node, false, false, true, false);
+			ACEND_UpdateNodeEdge(self, self->acebot.pm_last_node, closest_node, false, false, true, false);
 			self->acebot.pm_last_node = closest_node;
 		}
 		else
-			self->acebot.pm_last_node = INVALID;
+			self->acebot.pm_last_node = BOTNODE_INVALID;
 
 		return;
 	}
-	if (self->acebot.pm_last_node == INVALID)
-		self->acebot.is_bot = false; //hypov8 catch errors (for debug)
 
+#ifdef HYPODEBUG
+	if (self->acebot.pm_last_node == BOTNODE_INVALID)
+		self->acebot.is_bot = false; //hypov8 catch errors (for debug)
+#endif
 
 	// Iterate through all nodes to make sure far enough apart
 	closest_node = ACEND_FindClosestReachableNode(self, BOTNODE_DENSITY/*BOTNODE_DENSITY_LOCAL*/, BOTNODE_ALL);
@@ -822,11 +869,12 @@ void ACEND_PathMap(edict_t *self, qboolean check_jump)
 	////////////////////////////////////////////////////////
 	// Special Check for Platforms
 	////////////////////////////////////////////////////////
-	if(self->groundentity && self->groundentity->use == Use_Plat)
+	if(self->groundentity && self->groundentity != globals.edicts //not worldspawn
+		&& self->groundentity->use == Use_Plat)
 	{
 		float dist = (self->groundentity->moveinfo.start_origin[2] - self->groundentity->moveinfo.end_origin[2]) / 2;
 
-		if (closest_node == INVALID)
+		if (closest_node == BOTNODE_INVALID)
 			return; // Do not want to do anything here.
 
 		//hypov8 
@@ -834,25 +882,28 @@ void ACEND_PathMap(edict_t *self, qboolean check_jump)
 			|| self->groundentity->moveinfo.remaining_distance > dist + 8)
 		{
 			closest_node = ACEND_FindClosestNode(self, BOTNODE_DENSITY, BOTNODE_PLATFORM);
-			ACEND_UpdateNodeEdge(self->acebot.pm_last_node, closest_node, true, true, true, false);
+			ACEND_UpdateNodeEdge(self, self->acebot.pm_last_node, closest_node, true, true, true, false);
 		}
 		else //must be past halve way
 		{
 			closest_node = ACEND_FindClosestNode(self, BOTNODE_DENSITY, BOTNODE_PLATFORM);
 			if (nodes[self->acebot.pm_last_node].type == BOTNODE_PLATFORM) //only update if previous node was a plat
-				ACEND_UpdateNodeEdge(self->acebot.pm_last_node, closest_node, true, true, false, false);
+				ACEND_UpdateNodeEdge(self, self->acebot.pm_last_node, closest_node, true, true, false, false);
 		}
 		self->acebot.pm_last_node = closest_node;
 
 		return;
 	}
-	if (self->acebot.pm_last_node == INVALID)
+
+#ifdef HYPODEBUG
+	if (self->acebot.pm_last_node == BOTNODE_INVALID)
 		self->acebot.is_bot = false;
-	 
+#endif
+
 	 ////////////////////////////////////////////////////////
 	 // Add Nodes as needed
 	 ////////////////////////////////////////////////////////
-	 if(closest_node == INVALID)
+	 if(closest_node == BOTNODE_INVALID)
 	 {
 		// Add nodes in the water as needed
 		 if (self->waterlevel)
@@ -864,17 +915,17 @@ void ACEND_PathMap(edict_t *self, qboolean check_jump)
 			 else
 				closest_node = ACEND_AddNode(self, BOTNODE_MOVE, false);
 		 }	
-		 ACEND_UpdateNodeEdge(self->acebot.pm_last_node, closest_node, true, true, true, false);
+		 ACEND_UpdateNodeEdge(self, self->acebot.pm_last_node, closest_node, true, true, true, false);
 		 self->acebot.pm_last_node = closest_node;
 	 }
 	 else //hypo only join when we are closer than default 92 units
 	 {	
-		 closest_node = ACEND_FindClosestReachableNode(self, BOTNODE_DENSITY/*BOTNODE_DENSITY_LOCAL*/, BOTNODE_ALL);
+		 //closest_node = ACEND_FindClosestReachableNode(self, BOTNODE_DENSITY/*BOTNODE_DENSITY_LOCAL*/, BOTNODE_ALL);
 		
 		 //found node withing 48 units
-		 if (closest_node > INVALID)
+		 if (closest_node > BOTNODE_INVALID)
 		 {
-			 if (self->acebot.pm_last_node != INVALID &&
+			 if (self->acebot.pm_last_node != BOTNODE_INVALID &&
 				 (closest_node != self->acebot.pm_last_node || nodes[self->acebot.pm_last_node].type == BOTNODE_ITEM))
 			 {
 				//add nodes closer to items. prevents dissconected paths. from close walls etc.
@@ -893,53 +944,34 @@ void ACEND_PathMap(edict_t *self, qboolean check_jump)
 					}
 				}
 				if(self->acebot.pm_last_node != closest_node )
-					ACEND_UpdateNodeEdge(self->acebot.pm_last_node, closest_node, true, true, true, false);
+					ACEND_UpdateNodeEdge(self, self->acebot.pm_last_node, closest_node, true, true, true, false);
 			 }
 			 self->acebot.pm_last_node = closest_node;
 		 }
 	 }
-	 if (self->acebot.pm_last_node == INVALID)
-		 self->acebot.is_bot = false;
 
+#ifdef HYPODEBUG
+	if (self->acebot.pm_last_node == BOTNODE_INVALID)
+		 self->acebot.is_bot = false;
+#endif
 
 }
 
 ///////////////////////////////////////////////////////////////////////
 // Init node array (set all to INVALID)
 ///////////////////////////////////////////////////////////////////////
-void ACEND_InitNodes(void)
+static void ACEND_InitNodes(void)
 {
-	numnodes = (short)0;
-	numnodesHook = 0; //add hypov8
+	numnodes = 0;
+	numnodesHook = 0;
+	stopNodeUpdate = 0;
 	memset(nodes,0,sizeof(botnode_t) * MAX_BOTNODES);
-	memset(path_table,INVALID,sizeof(short)*MAX_BOTNODES*MAX_BOTNODES);	
+	memset(path_table,-1,sizeof(short)*MAX_BOTNODES*MAX_BOTNODES);	//BOTNODE_INVALID
 	memset(item_table,0,sizeof(item_table_t)*MAX_EDICTS);	
 }
 
-///////////////////////////////////////////////////////////////////////
-// Show the node for debugging (utility function)
-///////////////////////////////////////////////////////////////////////
-void ACEND_ShowNode(short node, int isTmpNode)
+void ACEND_ShowNode_skin(edict_t *ent, short node)
 {
-	edict_t *ent;
-
-	if (!level.bot_debug_mode)
-		return;
-	if (node == INVALID)
-		return;
-
-
-	//stop showing other nodes if in "localnode" mode
-	if (level.bot_debug_mode == 2 && isTmpNode != 2)
-		return;
-
-	ent = G_Spawn();
-	ent->movetype = MOVETYPE_NONE;
-	ent->solid = SOLID_NOT;
-	ent->s.effects = (EF_COLOR_SHELL||EF_ROTATE);
-	ent->s.renderfx2 = RF2_NOSHADOW;
-	ent->s.renderfx = RF_FULLBRIGHT;
-
 	switch (nodes[node].type )
 	{
 		case BOTNODE_MOVE:			ent->s.skinnum = 0; break;
@@ -950,14 +982,44 @@ void ACEND_ShowNode(short node, int isTmpNode)
 		case BOTNODE_WATER:			ent->s.skinnum = 5; break;
 		case BOTNODE_GRAPPLE:		ent->s.skinnum = 6; break;
 		case BOTNODE_JUMP:			ent->s.skinnum = 7; break;
-		default: 					ent->s.skinnum = 8;
-		//BOTNODE_DRAGON_SAFE 8 //hypov8 todo:
-		//BOTNODE_NIKKISAFE 9 //hypov8 todo:
+		case BOTNODE_DRAGON_SAFE:	ent->s.skinnum = 8; break;
+		case BOTNODE_NIKKISAFE:		ent->s.skinnum = 9; break;
+		case BOTNODE_TRIGPUSH:		ent->s.skinnum = 10; break;
+		default: 					ent->s.skinnum = 11;
 	}
+}
 
+///////////////////////////////////////////////////////////////////////
+// Show the node for debugging (utility function)
+///////////////////////////////////////////////////////////////////////
+void ACEND_ShowNode(short node, int isTmpNode)
+{
+	edict_t *ent;
+
+#ifndef HYPODEBUG //defined in project DEBUG
+	if (dedicated->value)
+		return;
+#endif
+	if (!game.bot_debug_mode)
+		return;
+	if (node == BOTNODE_INVALID)
+		return;
+
+
+	//stop showing other nodes if in "localnode" mode
+	if (game.bot_debug_mode == 2 && isTmpNode != 2)
+		return;
+
+	ent = G_Spawn();
+	ent->movetype = MOVETYPE_NONE;
+	ent->solid = SOLID_NOT;
+	ent->s.effects = (EF_COLOR_SHELL||EF_ROTATE);
+	ent->s.renderfx = RF_FULLBRIGHT;
+	ent->s.renderfx2 = RF2_NOSHADOW;
+
+	ACEND_ShowNode_skin(ent, node);
 	ent->model = "models/bot/tris.md2";
 	ent->s.modelindex = gi.modelindex(ent->model);
-
 
 	ent->owner = ent;
 	if (isTmpNode == 1)
@@ -1050,9 +1112,12 @@ vec_t ACEND_NodeOffset(short type)
 		case BOTNODE_NIKKISAFE: //9
 			out = (vec_t)BOTNODE_NIKKISAFE_8;
 			break;
+		case BOTNODE_TRIGPUSH: //10
+			out = (vec_t)BOTNODE_TRIGPUSH_0;
+			break;
 	}
 	if (out == 0.0)
-		out = 0.0; //hypov8 bug!!!
+		out = 0.0; //hypov8 debug
 
 	return out;
 }
@@ -1064,18 +1129,19 @@ vec_t ACEND_NodeOffset(short type)
 short ACEND_AddNode(edict_t *self, short type, qboolean isBuildingTable)
 {
 	vec3_t v1,v2;
+	int num_added = 0;
 	
 	// Block if we exceed maximum
 	if (numnodes >= MAX_BOTNODES)
-		return INVALID;
+		return BOTNODE_INVALID;
 
 	if (stopNodeUpdate) //hypov8 todo: check this. invalid?
-		return INVALID;// self->acebot.pm_last_node;
+		return BOTNODE_INVALID;// self->acebot.pm_last_node;
 
 	if (!level.bot_nodesLoaded && !isBuildingTable)
-		return INVALID;
+		return BOTNODE_INVALID;
 
-	if (level.bot_debug_mode) // add hypov8
+	if (game.bot_debug_mode) // add hypov8
 		gi.sound(self, CHAN_AUTO, gi.soundindex("world/switches/pushbutton.wav"), 1, ATTN_NORM, 0);
 
 	// Set location
@@ -1095,7 +1161,7 @@ short ACEND_AddNode(edict_t *self, short type, qboolean isBuildingTable)
 	{
 		edict_t		*dest;
 
-		if(level.bot_debug_mode)
+		if(game.bot_debug_mode)
 			debug_printf("Node added %d type: Teleporter\n",numnodes);
 
 		dest = G_Find(NULL, FOFS(targetname), self->target);
@@ -1106,8 +1172,8 @@ short ACEND_AddNode(edict_t *self, short type, qboolean isBuildingTable)
 			nodes[numnodes].origin[2] += ACEND_NodeOffset(type); // BOTNODE_TELEPORTER_16;
 			nodes[numnodes].type = BOTNODE_MOVE;
 			ACEND_ShowNode(numnodes, 0);
-			ACEND_UpdateNodeEdge(numnodes - (short)1,numnodes,  true, false, false, false);
-			if (level.bot_debug_mode)	
+			ACEND_UpdateNodeEdge(self, numnodes - (short)1,numnodes,  true, false, false, false);
+			if (game.bot_debug_mode)	
 				debug_printf("Node added %d type: Teleporter Dest\n", numnodes);
 		}
 		else
@@ -1119,18 +1185,20 @@ short ACEND_AddNode(edict_t *self, short type, qboolean isBuildingTable)
 
 
 	//add hypov8 trigger_push
-	if (type == BOTNODE_TRIGPUSH)
+	else if (type == BOTNODE_TRIGPUSH)
 	{
 		VectorCopy(self->maxs, v1);
 		VectorCopy(self->mins, v2);
 		nodes[numnodes].origin[0] = (v1[0] - v2[0]) / 2 + v2[0];
 		nodes[numnodes].origin[1] = (v1[1] - v2[1]) / 2 + v2[1];
 		nodes[numnodes].origin[2] = (v1[2] - v2[2]) / 2 + v2[2];
+		nodes[numnodes].type = BOTNODE_JUMP;
+		//type = BOTNODE_JUMP;
 	}
 
 
 	// For platforms drop two nodes one at top, one at bottom
-	if(type == BOTNODE_PLATFORM) //hypov8
+	else if(type == BOTNODE_PLATFORM) //hypov8
 	{
 		VectorCopy(self->maxs,v1);
 		VectorCopy(self->mins,v2);
@@ -1140,7 +1208,7 @@ short ACEND_AddNode(edict_t *self, short type, qboolean isBuildingTable)
 		nodes[numnodes].origin[1] = (v1[1] - v2[1]) / 2 + v2[1];
 		nodes[numnodes].origin[2] = self->maxs[2] + ACEND_NodeOffset(type);// BOTNODE_PLATFORM_32; //hypov8 add +32
 			
-		if(level.bot_debug_mode)	
+		if(game.bot_debug_mode)	
 			ACEND_ShowNode(numnodes, 0);
 		
 		numnodes++;
@@ -1153,9 +1221,9 @@ short ACEND_AddNode(edict_t *self, short type, qboolean isBuildingTable)
 		nodes[numnodes].type = BOTNODE_PLATFORM;
 
 		// Add a link
-		ACEND_UpdateNodeEdge(numnodes, numnodes - (short)1, true, true, false, false);
+		ACEND_UpdateNodeEdge(self, numnodes, numnodes - (short)1, true, true, false, false);
 		
-		if(level.bot_debug_mode)
+		if(game.bot_debug_mode)
 		{
 			debug_printf("Node added %d type: Platform\n", numnodes);
 			ACEND_ShowNode(numnodes, 0);
@@ -1165,20 +1233,22 @@ short ACEND_AddNode(edict_t *self, short type, qboolean isBuildingTable)
 		return numnodes - (short)1;
 	}
 		
-	if(level.bot_debug_mode)
+	if(game.bot_debug_mode)
 	{
-		if (nodes[numnodes].type == BOTNODE_MOVE)
+		if (type == BOTNODE_MOVE)
 			debug_printf("Node added %d type: Move\n",numnodes);
-		else if (nodes[numnodes].type == BOTNODE_ITEM)
+		else if (type == BOTNODE_ITEM)
 			debug_printf("Node added %d type: Item\n",numnodes);
-		else if (nodes[numnodes].type == BOTNODE_WATER)
+		else if (type == BOTNODE_WATER)
 			debug_printf("Node added %d type: Water\n",numnodes);
-		else if (nodes[numnodes].type == BOTNODE_JUMP)
+		else if (type == BOTNODE_JUMP)
 			debug_printf("Node added %d type: Jump\n", numnodes);
-		else if(nodes[numnodes].type == BOTNODE_GRAPPLE)
+		else if(type == BOTNODE_GRAPPLE)
 			debug_printf("Node added %d type: Grapple\n",numnodes);
-		else if(nodes[numnodes].type == BOTNODE_LADDER)
+		else if(type == BOTNODE_LADDER)
 			debug_printf("Node added %d type: Ladder\n",numnodes);
+		else
+			debug_printf("Node added %d typeID: \n",numnodes, type);
 
 		ACEND_ShowNode(numnodes , 0);
 	}
@@ -1187,24 +1257,35 @@ short ACEND_AddNode(edict_t *self, short type, qboolean isBuildingTable)
 	return numnodes - (short)1; // return the node added
 }
 
-///////////////////////////////////////////////////////////////////////
-// Add/Update node connections (paths)
-///////////////////////////////////////////////////////////////////////
-//void ACEND_UpdateNodeEdge(short from, short to, qboolean checkReachable, qboolean isPlatSetup)
-void ACEND_UpdateNodeEdge(short from, short to, qboolean stopJumpNodes, qboolean stopTeleNodes, qboolean checkSight, qboolean isTrigPush)
+
+/* 
+/////////////////////////////////////////////////////////////////////
+Add/Update node connections (paths)
+
+stopJumpNodes
+stopTeleNodes
+checkSight
+isTrigPush
+///////////////////////////////////////////////////////////////////// 
+*/
+void ACEND_UpdateNodeEdge(edict_t *self, short from, short to, 
+	qboolean stopJumpNodes, qboolean stopTeleNodes, qboolean checkSight, qboolean isTrigPush)
 {
 	short i;
-	float dist;
+	float dist, height;
 
 	if (stopNodeUpdate)	// map final	
 		return;
-	if (from <= INVALID || to <= INVALID || from == to || from > 999 || to > 999)	{
-		if (level.bot_debug_mode && from != to)	
+
+	if (from <= BOTNODE_INVALID || to <= BOTNODE_INVALID || from == to || from > 999 || to > 999)	
+	{
+		if (game.bot_debug_mode && from != to)	
 			debug_printf(" ****ERROR**** Update: from:%d to:%d\n", from, to);
 		return;	
 	}
-	if (stopJumpNodes && nodes[to].type == BOTNODE_JUMP){  //add hypov8 dont rout to jump nodes.
-		if (level.bot_debug_mode)	
+	if (stopJumpNodes && nodes[to].type == BOTNODE_JUMP)
+	{  //add hypov8 dont rout to jump nodes.
+		if (game.bot_debug_mode)	
 			debug_printf(" *REJECTED* To jump node. Link %d -> %d\n", from, to);
 		return;	
 	}
@@ -1232,31 +1313,45 @@ void ACEND_UpdateNodeEdge(short from, short to, qboolean stopJumpNodes, qboolean
 	if (checkSight && !isTrigPush)
 	{
 		vec3_t v, angled, from2, to2;
-		float distToTarget;
+		float distToTarget, pitch;
 		trace_t tr;
 
 		VectorCopy(nodes[from].origin, from2);
 		VectorCopy(nodes[to].origin, to2);
 
 		//check if we can jump to it. or angle is to steep
-		if (!(nodes[from].type == BOTNODE_LADDER || nodes[to].type == BOTNODE_LADDER
-			|| nodes[from].type == BOTNODE_WATER 
-			|| nodes[to].type == BOTNODE_GRAPPLE || nodes[from].type == BOTNODE_GRAPPLE ))
+		if (nodes[from].type != BOTNODE_WATER
+			&& nodes[from].type != BOTNODE_LADDER  && nodes[to].type != BOTNODE_LADDER
+			&& nodes[from].type != BOTNODE_GRAPPLE && nodes[to].type != BOTNODE_GRAPPLE)
 		{
-			if ((nodes[to].origin[2] - nodes[from].origin[2]) > 60) //taller than crate
+			height = nodes[to].origin[2] - nodes[from].origin[2];
+			if (height > 60) //taller than crate
 			{
-				float pitch;
-				VectorSubtract(from2, to2, v);
-				distToTarget = VectorLength(v);
+				//no up movemeant? checking for stairs.
+				height = self->s.origin[2] - self->s.old_origin[2];
+				if (self->velocity[2] < 25 && height < 4) 
+				{
+					if (game.bot_debug_mode)	
+						debug_printf(" *REJECTED* To High. Link %d -> %d\n", from, to);
+					return;
+				}
 
-				//allow stairs??
+				distToTarget = VectorDistanceFlat(from2, to2);
+				if (distToTarget > BOTNODE_DENSITY_STAIR)
+				{
+					if (game.bot_debug_mode)	
+						debug_printf(" *REJECTED* To High. Link %d -> %d\n", from, to);
+					return;
+				}
+
+				VectorSubtract(from2, to2, v);
 				VectorNormalize(v);
 				vectoangles(v, angled);
 				pitch = anglemod(angled[PITCH]);
 
-				if (distToTarget > BOTNODE_DENSITY_STAIR || pitch > 50)
+				if (pitch > 50)
 				{
-					if (level.bot_debug_mode)	
+					if (game.bot_debug_mode)	
 						debug_printf(" *REJECTED* To High. Link %d -> %d\n", from, to);
 					return;
 				}
@@ -1281,7 +1376,7 @@ void ACEND_UpdateNodeEdge(short from, short to, qboolean stopJumpNodes, qboolean
 			tr = gi.trace(from2, vec3_origin, vec3_origin, to2, NULL, MASK_BOT_SOLID_FENCE | CONTENTS_LADDER);
 			if (!(tr.fraction == 1.0)) //1.0 = nothing in the way
 			{
-				if (level.bot_debug_mode)
+				if (game.bot_debug_mode)
 					debug_printf(" *REJECTED* Not in sight. Link %d -> %d\n", from, to);
 
 				return; //add hypov8. node link not added because its to far from edge and way above our head
@@ -1292,7 +1387,7 @@ void ACEND_UpdateNodeEdge(short from, short to, qboolean stopJumpNodes, qboolean
 #endif
 
 #if 0
-	if (level.bot_debug_mode)
+	if (game.bot_debug_mode)
 	{
 		if (!(path_table[from][to] == to)) //hypov8 dont write created link if it existed
 			debug_printf(" *CREATED* Link %d -> %d *was-> %d\n", from, to, path_table[from][to]);
@@ -1302,10 +1397,12 @@ void ACEND_UpdateNodeEdge(short from, short to, qboolean stopJumpNodes, qboolean
 	path_table[from][to] = to;
 
 	// Now for the self-referencing part, linear time for each link added
-	for (i = 0; i < numnodes; i++)	{
-		if (path_table[i][from] != INVALID)		{
+	for (i = 0; i < numnodes; i++)
+	{
+		if (path_table[i][from] != BOTNODE_INVALID)
+		{
 			if (i == to)
-				path_table[i][to] = INVALID; // make sure we terminate
+				path_table[i][to] = BOTNODE_INVALID; // make sure we terminate
 			else
 				path_table[i][to] = path_table[i][from];
 		}
@@ -1322,15 +1419,15 @@ void ACEND_RemoveNodeEdge(edict_t *self, short from, short to)
 	if (stopNodeUpdate)
 		return;
 
-	if(level.bot_debug_mode) 
+	if(game.bot_debug_mode) 
 		debug_printf("%s: Removing Edge %d -> %d\n", self->client->pers.netname, from, to);
 		
-	path_table[from][to] = INVALID; // set to invalid			
+	path_table[from][to] = BOTNODE_INVALID; // set to invalid			
 
 	// Make sure this gets updated in our path array
 	for (i = NODE0; i<numnodes; i++)
 		if(path_table[from][i] == to)
-			path_table[from][i] = INVALID;
+			path_table[from][i] = BOTNODE_INVALID;
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -1346,17 +1443,17 @@ void ACEND_RemovePaths(edict_t *self, short from)
 	if (stopNodeUpdate)
 		return;
 
-	if(level.bot_debug_mode) 
+	if(game.bot_debug_mode) 
 		debug_printf("%s: Removing paths %d\n", self->client->pers.netname, from);
 		
-	//path_table[from][to] = INVALID; // set to invalid			
+	//path_table[from][to] = BOTNODE_INVALID; // set to invalid			
 
 	for (i = NODE0; i < numnodes; i++)
 	{
 		for (j = NODE0; j < numnodes; j++)
 		{
 			if (path_table[i][j] == from || i == from || j == from)
-				path_table[i][j] = INVALID;
+				path_table[i][j] = INVALID_PATH;
 		}
 	}
 	//hypov8 todo: resolve all paths now??
@@ -1374,12 +1471,12 @@ void ACEND_RemoveallPaths(edict_t *self)
 	if (stopNodeUpdate)
 		return;
 
-	if(level.bot_debug_mode) 
+	if(game.bot_debug_mode) 
 		debug_printf("%s: Removing ALL paths\n", self->client->pers.netname);
 
 	for (i = NODE0; i<MAX_BOTNODES; i++)
 		for (j = NODE0; j<MAX_BOTNODES; j++)
-			path_table[i][j] = INVALID;
+			path_table[i][j] = INVALID_PATH;
 }
 
 
@@ -1397,7 +1494,7 @@ static void ACEND_ResolveAllPaths()
 		for (to = NODE0; to < numnodes; to++)
 		{
 #ifdef HYPODEBUG
-			if (path_table[from][to] < INVALID)
+			if (path_table[from][to] < INVALID_PATH)
 				debug_printf("\n ACE: ****ERROR**** resolve: from:%d to:%d\n", from, to);
 #endif
 			// update unresolved paths
@@ -1408,9 +1505,9 @@ static void ACEND_ResolveAllPaths()
 				// Now for the self-referencing part linear time for each link added
 				for (i = NODE0; i < numnodes; i++)
 				{
-					if (path_table[i][from] != INVALID)
+					if (path_table[i][from] != INVALID_PATH)
 						if (i == to)
-							path_table[i][to] = INVALID; // make sure we terminate
+							path_table[i][to] = INVALID_PATH; // make sure we terminate
 						else
 							path_table[i][to] = path_table[i][from];
 				}
@@ -1450,11 +1547,12 @@ int ACEND_CountDupeNodes(void)
 void ACEND_SaveNodes()
 {
 	FILE *pOut;
-	char filename[MAX_QPATH];
-	short i,j;
-	int version = 4; //file version 3 now has nodefinal. 4 fixes ladders
+	char filename[MAX_QPATH], *dir;
+	short i,j;//int version = 4; //file version 3 now has nodefinal. 4 fixes ladders
+	int version = 5; //file version 5 just add RLE compresion. compatable with v4
 	cvar_t	*game_dir;
 	int nodefinal = 0, dupeNodeCount = 0;
+	RLENode data[MAX_BOTNODES]; //RLE output
 	
 	if (!(level.modeset == MATCH || level.modeset == PUBLIC))
 		return;
@@ -1467,39 +1565,62 @@ void ACEND_SaveNodes()
 
 	//hypo mod folder for bots dir
 	game_dir = gi.cvar("game", "", 0);
-	Com_sprintf(filename, sizeof(filename), "%s/nav/%s.nod", game_dir->string, level.mapname);
-
+	dir = game_dir->string[0] ? game_dir->string : "main";
+	Com_sprintf(filename, sizeof(filename), 
+		"%s/%s/%s.nod", 
+		dir, navFolder, level.mapname);
 
 	//stop map being updated
 	if (stopNodeUpdate == 1)
 	{
 		nodefinal = 1;
-		gi.dprintf(" ACE: Node table *WRITE PROTECTED*\n");
+		gi.dprintf(" ACE: Node file WRITE PROTECTED. No nodes added when saving.\n");
 	}
 
-	if ((pOut = fopen(filename, "wb")) == NULL)
+	pOut = fopen(filename, "wb");
+	if (pOut == NULL)
 	{
-		gi.dprintf(" ACE: ERROR Can not save node file.\n");
-		return; // bail
+		//check folder exists
+		if (!folder_exist_in_mod(navFolder));
+		{
+			Sys_Mkdir(va("%s/%s/", dir, navFolder));
+
+			pOut = fopen(filename, "wb");
+			if (pOut == NULL)
+			{
+				gi.dprintf(" ACE: ERROR cannot save node file.\n");
+				return; // bail
+			}
+		}
 	}
 	
 	fwrite(&version,sizeof(int),1,pOut); // write version
 	fwrite(&nodefinal, sizeof(int), 1, pOut); //hypo if 1. will never get updated
 	fwrite(&numnodes,sizeof(short),1,pOut); // write count. in short??
 	fwrite(&num_items,sizeof(int),1,pOut); // write facts count
-	
 	fwrite(nodes,sizeof(botnode_t),numnodes,pOut); // write nodes
 	
-	for (i = NODE0; i<numnodes; i++)
-		for (j = NODE0; j<numnodes; j++)
-			fwrite(&path_table[i][j],sizeof(short),1,pOut); // write count
+	for (i = NODE0; i < numnodes; i++)
+	{
+		int count = ACECOMP_RLE_Compress(path_table[i], numnodes, data);
+		for (j = 0; j < count; j++)
+		{
+			fwrite(&data[j].count, sizeof(data[j].count), 1, pOut);
+			fwrite(&data[j].value, sizeof(data[j].value), 1, pOut);
+		}
+		
+		//v4
+		//for (j = NODE0; j < numnodes; j++)
+		//	fwrite(&path_table[i][j], sizeof(short), 1, pOut); // write count
+	}
 	
 	//hypov8 we dont really need this. rebuilt every map load
 	//fwrite(item_table,sizeof(item_table_t),num_items,pOut); 		// write out the fact table
 
 	fclose(pOut);
 
-	gi.dprintf(" ACE: Save nodes done. (Nodes:%i Items:%i Ver:%i Dupes:%i)\n", numnodes, num_items, version, ACEND_CountDupeNodes());
+	gi.dprintf(" ACE: Save nodes done. (Nodes:%i Items:%i Ver:%i Dupes:%i)\n", 
+		numnodes, num_items, version, ACEND_CountDupeNodes());
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -1508,70 +1629,119 @@ void ACEND_SaveNodes()
 void ACEND_LoadNodes(void)
 {
 	FILE *pIn;
-	short i,j;
+	short i,j, k;
 	size_t bytes;
-	char filename[MAX_QPATH];
-	int version;
+	char filename[MAX_QPATH], *dir; // , mapCRC[64];
+	int version, err = 0;
 	cvar_t	*game_dir;
 	int nodefinal = 0; //hypo dont update nodes
 
-//hypo mod folder for bots dir
+
+	//level.bot_nodesLoaded = true;
+	ACEND_InitNodes();
+	//Com_sprintf(mapCRC, 64, gi.configstring() ); //save checksum to .nod?	
+
+	//hypo mod folder for bots dir
 	game_dir = gi.cvar("game", "", 0);
-	Com_sprintf(filename, sizeof(filename), "%s/nav/%s.nod", game_dir->string, level.mapname);
+	dir = game_dir->string[0] ? game_dir->string : "main";
 
-	stopNodeUpdate = 0; //hypo add
+	Com_sprintf(filename, sizeof(filename), 
+		"%s/%s/%s.nod", 
+		dir, navFolder, level.mapname);
 
-
-	if((pIn = fopen(filename, "rb" )) == NULL)
-    {
+	pIn = fopen(filename, "rb");
+	if(pIn == NULL)
+	{
 		// Create new node/item tables
-		gi.dprintf(" ACE: No node file found, creating new nodes...\n");
+		gi.dprintf(" ACE: No node file found, generating new table...\n");
 		ACEIT_BuildItemNodeTable(false);
-		gi.dprintf(" ACE: Create nodes done. (Nodes:%i Items:%i Dupes:%i)\n", numnodes, num_items, ACEND_CountDupeNodes());
+		gi.dprintf(" ACE: Create node table done. (Nodes:%i Items:%i Dupes:%i)\n", 
+			numnodes, num_items, ACEND_CountDupeNodes());
+		gi.dprintf(" ACE: make sure to play map untill level end, or .nod wont be saved.\n");
 		return; 
 	}
 
 	// determin version
 	bytes = fread(&version,sizeof(int),1,pIn);
 
-	if (version == 4)
+	if (version == 4 || version == 5)
 	{
-		//gi.dprintf(" ACE: Loading node table...\n");
-
 		bytes = fread(&nodefinal, sizeof(int), 1, pIn);
-		if (nodefinal == 1)	{
+		bytes = fread(&numnodes, sizeof(short), 1, pIn); // read count
+		bytes = fread(&num_items, sizeof(int), 1, pIn); // read facts count
+		bytes = fread(&nodes, sizeof(botnode_t), numnodes, pIn); //hypov8 note: padding issue...
+		if (nodefinal == 1) {
 			gi.dprintf(" ACE: Node table *WRITE PROTECTED*\n");
 			stopNodeUpdate = 1;
 		}
 
-		bytes = fread(&numnodes, sizeof(short), 1, pIn); // read count
-		bytes = fread(&num_items, sizeof(int), 1, pIn); // read facts count
-		bytes = fread(&nodes, sizeof(botnode_t), numnodes, pIn);
+		//todo
+		/*if (nodes[i].type == BOTNODE_GRAPPLE)
+			numnodesHook++; //add hypov8*/
 
 		//hypov8 todo compress XYZ to short
 		//pm.s.origin[i] = ent->s.origin[i]*8;
 
-		for (i = NODE0; i < numnodes; i++){
-			if (nodes[i].type == BOTNODE_GRAPPLE) numnodesHook++; //add hypov8
+		if (version == 4)
+		{
+			for (i = NODE0; i < numnodes && !err; i++)
+			{
+				for (j = NODE0; j < numnodes; j++)
+				{
+					bytes = fread(&path_table[i][j], sizeof(short), 1, pIn); // write count
+					if (bytes != 1) {
+						printf("Error reading RLE data or reached end of file.\n");
+						err = 1;
+						break;
+					}
+				}
+			}
+		}
+		else if (version == 5)
+		{
+			RLENode data;
+			for (i = NODE0; i < numnodes && !err; i++)
+			{
+				j = 0;
+				while (j < numnodes)
+				{	
+					//read RLE row
+					if (fread(&data.count, sizeof(data.count), 1, pIn) != 1
+						|| fread(&data.value, sizeof(data.value), 1, pIn) !=1) {
+						printf("Error reading RLE data or reached end of file.\n");
+						err = 1;
+						break;
+					}
 
-			for (j = NODE0; j < numnodes; j++)
-				bytes = fread(&path_table[i][j], sizeof(short), 1, pIn); // write count
+					//expand
+					for (k = 0; k < (short)data.count && j < numnodes; k++)
+					{
+						path_table[i][j] = data.value;
+						j++;
+					}
+				}
+			}
 		}
 
 		//File loaded ok. now rebuild entity link
-		gi.dprintf(" ACE: Load node file done. (Nodes:%i Items:%i Ver:%i Dupes:%i)\n", numnodes, num_items, version, ACEND_CountDupeNodes());
+		gi.dprintf(" ACE: Load node file done. (Nodes:%i Items:%i Ver:%i Dupes:%i)\n", 
+			numnodes, num_items, version, ACEND_CountDupeNodes());
 		ACEIT_BuildItemNodeTable(true); //relink
 		//gi.dprintf(" ACE: Relinked items done. (Nodes:%i Items:%i Ver:%i Dupes:%i)\n", numnodes, num_items, version, ACEND_CountDupeNodes());
 
 		if (level.aceNodesCurupt)
-			gi.dprintf(" ACE: WARNING: Nodes corrupt. Tried to add nodes for new items...\n");		
+			gi.dprintf(" ACE: WARNING: %i nodes corrupt. Tried to add nodes for new items...\n", 
+				level.aceNodesCurupt);		
+		else
+			gi.dprintf(" ACE: make sure to play map untill level end, or .nod file wont be updated.\n");
 	}
 	else
 	{
 		// Create new item table
-		gi.dprintf(" ACE: old node file found, creating new nodes...\n");
+		gi.dprintf(" ACE: old node file found, creating new node table...\n");
 		ACEIT_BuildItemNodeTable(false);
-		gi.dprintf(" ACE: Create nodes done. (Nodes:%i Items:%i Dupes:%i)\n", numnodes, num_items, ACEND_CountDupeNodes());
+		gi.dprintf(" ACE: create node table done. (Nodes:%i Items:%i Dupes:%i)\n", numnodes, num_items, ACEND_CountDupeNodes());
+		gi.dprintf(" ACE: a new .nod file will only be saved at level end.\n");
 	}
 	
 	fclose(pIn);
@@ -1589,7 +1759,7 @@ void ACEND_PathMap_ToTeleporter(edict_t *player)
 	if (sv_botpath->value && player->acebot.PM_firstPlayer){
 
 		closest_node = ACEND_FindClosestNode(player, BOTNODE_DENSITY, BOTNODE_TELEPORTER);
-		ACEND_UpdateNodeEdge(player->acebot.pm_last_node, closest_node, true, true, false, false);
+		ACEND_UpdateNodeEdge(player, player->acebot.pm_last_node, closest_node, true, true, false, false);
 		player->acebot.pm_last_node = closest_node;
 	}
 }
@@ -1606,7 +1776,7 @@ void ACEND_PathMap_ToTeleporterDest(edict_t *player)
 	if (sv_botpath->value && player->acebot.PM_firstPlayer){
 
 		closest_node = ACEND_FindClosestNode(player, BOTNODE_DENSITY, BOTNODE_ALL);
-		ACEND_UpdateNodeEdge(player->acebot.pm_last_node, closest_node, true, false, false, false);
+		ACEND_UpdateNodeEdge(player, player->acebot.pm_last_node, closest_node, true, false, false, false);
 		player->acebot.pm_last_node = closest_node;
 	}
 }
@@ -1616,13 +1786,13 @@ void ACEND_PathMap_ToTeleporterDest(edict_t *player)
 // pathMap link nodes to jumppad
 void ACEND_PathToTrigPush(edict_t *player)
 {
-	if (player->acebot.is_bot) //add hypov8 only rout on 1st player
+	if (player->acebot.is_bot) //add hypov8 only route on 1st player
 		return;
 
 	if (sv_botpath->value && player->acebot.PM_firstPlayer)
 	{
 		short closest_node = ACEND_FindClosestNode(player, BOTNODE_DENSITY, BOTNODE_JUMP);
-		ACEND_UpdateNodeEdge(player->acebot.pm_last_node, closest_node, false, true, true, true);
+		ACEND_UpdateNodeEdge(player, player->acebot.pm_last_node, closest_node, false, true, true, true);
 		player->acebot.pm_last_node = closest_node;
 		player->acebot.pm_jumpPadMove = level.framenum + 3; //wait for ground entity to be null
 		player->acebot.pm_playerJumpTime = false; //reset jump
@@ -1637,9 +1807,8 @@ void ACEND_PathToTrigPushDest(edict_t *player)
 
 	if (sv_botpath->value && player->acebot.PM_firstPlayer)
 	{
-		short closest_node;
-		closest_node = ACEND_FindClosestNode(player, BOTNODE_DENSITY, BOTNODE_JUMP);
-		ACEND_UpdateNodeEdge(player->acebot.pm_last_node, closest_node, false, true, false, true);
+		short closest_node = ACEND_FindClosestNode(player, BOTNODE_DENSITY, BOTNODE_JUMP);
+		ACEND_UpdateNodeEdge(player, player->acebot.pm_last_node, closest_node, false, true, false, true);
 		player->acebot.pm_last_node = closest_node;
 		player->acebot.pm_jumpPadMove = false;
 		player->acebot.pm_playerJumpTime = false; //reset jump
@@ -1662,11 +1831,11 @@ void ACEND_DebugNodesLocal(void)
 	short current_node, next_node, i2, n;
 	static short count[NODECOUNT];
 
-	if (level.bot_debug_mode == 2) //"sv botdebug" "localnode"
+	if (game.bot_debug_mode == 2) //"sv botdebug" "localnode"
 	{
-		memset(count, INVALID, sizeof(count));
+		memset(count, -1, sizeof(count)); //INVALID
 		//only used first player
-		for_each_player_not_bot(firstPlayer, iPlyr)// ACEBOT_ADD
+		for_each_player(firstPlayer, iPlyr)
 		{
 			if (!firstPlayer->acebot.PM_firstPlayer)	//if (debug_mode_origin_ents != iPlyr)
 				continue;
@@ -1681,7 +1850,7 @@ void ACEND_DebugNodesLocal(void)
 					k++;
 					if (k >= NODECOUNT) //only do 20 nodes
 					{
-						safe_cprintf(firstPlayer, PRINT_MEDIUM, "*ERROR* more than 20 nodes in your area\n");
+						safe_cprintf(firstPlayer, PRINT_MEDIUM, "*ERROR* more than %d nodes in your area\n", NODECOUNT);
 						break;
 					}
 				}
@@ -1689,7 +1858,7 @@ void ACEND_DebugNodesLocal(void)
 
 			//hypov8 get closest node
 			current_node = ACEND_FindClosestNode(firstPlayer, 64, BOTNODE_ALL);
-			if (current_node != INVALID)
+			if (current_node != BOTNODE_INVALID)
 			{
 				m = NODE0;
 				n = NODE0;

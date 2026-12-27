@@ -217,7 +217,7 @@ void SP_dm_cashspawn( edict_t *self )
 
 	num_cash_items = 0;
 
-	if (!strcmp(self->type, "cashroll"))
+	if (self->type && !strcmp(self->type, "cashroll")) //hypov8 fix missing type. crashing kp..
 	{
 		self->delay = (float)g_cashspawndelay->value;
 	}
@@ -665,7 +665,7 @@ qboolean Teamplay_ValidateJoinTeam( edict_t *self, int teamindex )
 #if 1
 // ACEBOT_ADD
 		if (self->inuse && self->client->pers.spectator != SPECTATING)
-			ACEIT_PlayerAdded(self); //only add to bot list if player can enter game
+			ACESP_PlayerAdded(self); //only add to bot list if player can enter game
 					//also called in match begin
 // ACEBOT_END
 #endif
@@ -702,8 +702,11 @@ void Teamplay_AutoJoinTeam( edict_t *self )
 
 	if (team_count[0] > team_count[1])
 		self->client->pers.team = 2;
-	else
+	else if (team_count[0] < team_count[1])
 		self->client->pers.team = 1;
+	else //matching counts.
+		self->client->pers.team = (rand()%2)+1; //add random choice
+
 	self->client->pers.spectator = PLAYING;
 
 // ACEBOT_ADD

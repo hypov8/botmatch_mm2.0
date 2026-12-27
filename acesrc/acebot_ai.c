@@ -110,53 +110,6 @@ static qboolean ACEAI_CheckNonLeadShot(edict_t *self, qboolean isRocket)
 	return false;
 }
 
-//setup rand order for weps
-static char* ACEAI_Randwep(int index, int type)
-{
-	switch (index)
-	{
-	case 0:
-		{
-			switch (type)
-			{
-			case 1: return "Heavy machinegun";
-			case 2: return "Bazooka";
-			case 3: return "Grenade Launcher";
-			case 4: return "FlameThrower";
-			default:
-			case 5: return "Tommygun";
-			}
-		}
-	case 1:
-		{
-			switch (type)
-			{
-			case 1: return "Bazooka";
-			case 2: return "Heavy machinegun";
-			case 3: return "Tommygun";
-			case 4: return "Grenade Launcher";
-			default:
-			case 5: return "FlameThrower";
-			}
-		}
-	default:
-	case 2:
-		{
-			switch (type)
-			{
-			case 1: return "Tommygun";
-			case 2: return "Heavy machinegun";
-			case 3: return "Bazooka";
-			case 4: return "Grenade Launcher";
-			default:
-			case 5: return "FlameThrower";
-			}
-		}
-	}
-
-
-}
-
 
 ///////////////////////////////////////////////////////////////////////
 // Choose the best weapon for bot (simplified)
@@ -182,24 +135,24 @@ static void ACEAI_ChooseWeapon(edict_t *self)
 	case 0:
 	{
 		//HMG.
-		if (ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(0,1))))
+		if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_HEAVYMACHINEGUN]]))
 			return;
 		//RL.
 		if (ACEAI_CheckNonLeadShot(self, true)  //check if fence infront
-			&& ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(0,2))))
+			&& ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_BAZOOKA]]))
 			return;
 		//GL. Only use in certain ranges and only on targets at or below our level
 		if (range > 100 && range < 920 && (self->enemy->s.origin[2] - 20) < self->s.origin[2])
 			if (ACEAI_CheckNonLeadShot(self, false)  //check if fence infront
-				&& ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(0,3))))
+				&& ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_GRENADELAUNCHER]]))
 				return;
 		//Flamer.
 		if (range < 720)// Flamethrower.
 			if (ACEAI_CheckNonLeadShot(self, false)  //check if fence infront
-				&& ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(0,4))))
+				&& ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_FLAMETHROWER]]))
 				return;
 		//Tommy.
-		if (ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(0,5))))
+		if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_TOMMYGUN]]))
 			return;
 	}
 	break;
@@ -209,24 +162,24 @@ static void ACEAI_ChooseWeapon(edict_t *self)
 		//RL.
 		/*if (range > 80)*/// Longer range 
 		if (ACEAI_CheckNonLeadShot(self, true)  //check if fence infront
-			&& ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(1,1))))
+			&& ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_BAZOOKA]]))
 			return;
 		//HMG.
-		if (ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(1,2))))
+		if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_HEAVYMACHINEGUN]]))
 			return;
 		//Tommy.
-		if (ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(1,3))))
+		if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_TOMMYGUN]]))
 			return;
 
 		//GL. Only use in certain ranges and only on targets at or below our level
 		if (range > 100 && range < 920 && (self->enemy->s.origin[2] - 20) < self->s.origin[2])
 			if (ACEAI_CheckNonLeadShot(self, false)  //check if fence infront
-				&& ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(1,4))))
+				&& ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_GRENADELAUNCHER]]))
 				return;
 		//Flamer.
 		if (range < 720)
 			if (ACEAI_CheckNonLeadShot(self, false)  //check if fence infront
-				&& ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(1,5))))
+				&& ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_FLAMETHROWER]]))
 				return;
 	}
 	break;
@@ -234,48 +187,43 @@ static void ACEAI_ChooseWeapon(edict_t *self)
 	case 2:
 	{
 		//Tommy.
-		if (ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(2,1))))
+		if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_TOMMYGUN]]))
 			return;
 		//HMG.
-		if (ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(2,2))))
+		if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_HEAVYMACHINEGUN]]))
 			return;
 		//RL.
 		/*if (range > 80)*/// Longer range 
 		if (ACEAI_CheckNonLeadShot(self, false)  //check if fence infront
-			&& ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(2,3))))
+			&& ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_BAZOOKA]]))
 			return;
 		//GL. Only use in certain ranges and only on targets at or below our level
 		if (range > 100 && range < 920 && (self->enemy->s.origin[2] - 20) < self->s.origin[2])
 			if (ACEAI_CheckNonLeadShot(self, false)  //check if fence infront
-				&& ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(2,4))))
+				&& ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_GRENADELAUNCHER]]))
 				return;
 		//Flamer.
 		if (range < 720)
 			if (ACEAI_CheckNonLeadShot(self, false)  //check if fence infront
-				&& ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(2,5))))
+				&& ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_FLAMETHROWER]] ))
 				return;
 	}
 	break;
 	}//end switch
 
-	if (ACEIT_ChangeWeapon(self, FindItem("Shotgun")))
+	if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_SHOTGUN]]))
 		return;
-	if (ACEIT_ChangeWeapon(self, FindItem("SPistol")))
+	if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_SPISTOL]]))
 		return;
-
-	if (ACEIT_ChangeWeapon(self, FindItem("Pistol")))
+	if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_PISTOL]]))
 		return;
-
 	if (ACEAI_CheckNonLeadShot(self, false)  //check if fence infront
-		&& ACEIT_ChangeWeapon(self, FindItem("Crowbar")))
+		&& ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_CROWBAR]]))
 		return;
-
-	if (/*ACEAI_CheckNonLeadShot(self)  //check if fence infront
-		&& */ACEIT_ChangeWeapon(self, FindItem("Pipe"))) //hypo last resort no checks
+	if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_BLACKJACK]])) //hypo last resort no checks
 		return;
 
 	return;
-
 }
 
 // BEGIN HITMEN
@@ -287,26 +235,26 @@ static void ACEAI_ChooseWeapon(edict_t *self)
 static void ACEAI_ChooseWeaponHM(edict_t *self)
 {
 
-	if (self->client->pers.weapon != FindItem("Crowbar"))
+	if (self->client->pers.weapon != &itemlist[aceID_toItemID[ITEMLIST_CROWBAR]])
 		return;
 
 	switch (game.Current_Weapon)
 	{
 	default:
 	case 1: // "pistol"
-		ACEIT_ChangeWeapon(self, FindItem("Pistol"));			break;
+		ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_PISTOL]]); break;
 	case 2: // "shotgun"
-		ACEIT_ChangeWeapon(self, FindItem("Shotgun"));			break;
+		ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_SHOTGUN]]); break;
 	case 3: // "tommygun"
-		ACEIT_ChangeWeapon(self, FindItem("Tommygun"));			break;
+		ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_TOMMYGUN]]); break;
 	case 4: // "Heavy machinegun"
-		ACEIT_ChangeWeapon(self, FindItem("Heavy machinegun")); break;
+		ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_HEAVYMACHINEGUN]]); break;
 	case 5: // "Grenade Launcher"
-		ACEIT_ChangeWeapon(self, FindItem("Grenade Launcher"));	break;
+		ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_GRENADELAUNCHER]]); break;
 	case 6: // "Bazooka"
-		ACEIT_ChangeWeapon(self, FindItem("Bazooka")); break;
+		ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_BAZOOKA]] ); break;
 	case 7: // "FlameThrower"
-		ACEIT_ChangeWeapon(self, FindItem("FlameThrower"));		break;
+		ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_FLAMETHROWER]] ); break;
 	}
 }
 
@@ -327,23 +275,30 @@ qboolean ACEAI_InfrontBot(edict_t *self, edict_t *other)
 	vec3_t	vec;
 	float	dot;
 	vec3_t	forward;
+	botItemID_t botItemID = ITEMLIST_INVALID, botWepID = ITEMLIST_INVALID;
+
+	botItemID = ACEIT_ClassnameToIndex(other, false);
+	if (self->client->pers.weapon)
+		botWepID = itemToAce[ITEM_INDEX(self->client->pers.weapon)];
 
 	//look in 360 deg if pistol
-	if (!(int)sv_hitmen->value 
-		&& 	(self->acebot.num_weps <= 2 || (self->client->pers.weapon && !strcmp(self->client->pers.weapon->classname, "weapon_pistol")) ) 
-		)
+	if (!(int)sv_hitmen->value
+		&&(self->acebot.num_weps <= 2 || botWepID == ITEMLIST_PISTOL)
+		&& botItemID >= ITEMLIST_WEP_START && botItemID <= ITEMLIST_WEP_END)
 	{
-		if (strncmp(other->classname, "weapon_", 7) == 0)
-			return true;
+		return true;
 	}
 
+	//hypov8 make cash look in 360 deg
+	if (botItemID == ITEMLIST_CASHROLL ||
+		botItemID == ITEMLIST_CASHBAGSMALL ||
+		botItemID == ITEMLIST_CASHBAGLARGE)
+		return true;
 
-	//hypov8 make safe/cash look in 360 deg
-	if (strcmp(other->classname, "item_cashroll") == 0
-		|| strcmp(other->classname, "item_cashbagsmall") == 0
-		|| strcmp(other->classname, "dm_safebag") == 0
-		|| strcmp(other->classname, "trigger_push") == 0
-		)
+	if (botItemID == ITEMLIST_TRIG_PUSH)
+		return true;
+
+	if (botItemID == ITEMLIST_SAFEBAG1 || botItemID == ITEMLIST_SAFEBAG2)
 		return true;
 
 	AngleVectors(self->s.angles, forward, NULL, NULL);
@@ -364,14 +319,16 @@ qboolean ACEAI_InfrontBot(edict_t *self, edict_t *other)
 ///////////////////////////////////////////////////////////////////////
 static void ACEAI_PickShortRangeGoal(edict_t *self)
 {
-	edict_t *target;
-	float weight, best_weight = 0.0;
+	edict_t *target, *startEnt;
+	float weight, best_weight = 0.0, dist;
 	edict_t *best = NULL;
-	int index;
+	botItemID_t botItemID;
 	int lookDist = 200;
+	vec3_t itemOrigin, v1, v2;
+	qboolean skipItem;
 
 	//hypov8 add. stop bots trying to get SRG if on ladder
-	if (self->acebot.isOnLadder)	
+	if (self->acebot.isOnLadder)
 	{
 		self->acebot.SRGoal_onLadder = level.framenum + 10;
 		self->movetarget = NULL;
@@ -386,67 +343,74 @@ static void ACEAI_PickShortRangeGoal(edict_t *self)
 	//hypov8 todo: timeout on node to
 
 	//look further if we just spawned or attacking
-	if (!(int)sv_hitmen->value && 
-		(self->acebot.num_weps <= 2|| (self->client->pers.weapon && !strcmp(self->client->pers.weapon->classname, "weapon_pistol"))))
+	if (!(int)sv_hitmen->value)
 	{
-		if (self->acebot.SRGoal_frameNum < level.framenum)
-			lookDist = 512;
-		if (!(level.framenum % 30))
-			self->acebot.SRGoal_frameNum = level.framenum + 30;
+		if (self->acebot.num_weps <= 2 ||
+			(self->client->pers.weapon && itemToAce[ITEM_INDEX(self->client->pers.weapon)] == ITEMLIST_PISTOL))
+		{
+			if (self->acebot.SRGoal_frameNum < level.framenum)
+				lookDist = 512;
+			if (!(level.framenum % 30))
+				self->acebot.SRGoal_frameNum = level.framenum + 30;
+		}
 	}
 
+	startEnt = &g_edicts[(int)maxclients->value + BODY_QUEUE_SIZE + 1]; //level.body_que
 	// look for a target (should make more efficent later)
-	target = findradius(NULL, self->s.origin, lookDist);
+	target = findradius(startEnt, self->s.origin, lookDist);
 
 	while (target)
 	{
-		vec3_t itemOrigin, v1, v2;
-		qboolean isRocket=false;
-		int index_1 = ITEM_INDEX(target->item);
+		itemOrigin, v1, v2;
+		skipItem = false;
 
 		if (target->classname == NULL)
-			return;
+			skipItem = TRUE;
 
-	
-		// Missle avoidance code
-		// Set our movetarget to be the rocket or grenade fired at us. 
-		if (strcmp(target->classname, "rocket") == 0 && target->owner != self)	
+		botItemID = ACEIT_ClassnameToIndex(target, false);
+		if (botItemID == ITEMLIST_INVALID)
+			skipItem = TRUE;
+		
+		if (!skipItem && !target->item)
 		{
-			if (ACEAI_InfrontBot(self, target))
+			// Missle avoidance code
+			// Set our movetarget to be the rocket or grenade fired at us. 
+			if (botItemID == ITEMLIST_ROCKET && target->owner && target->owner != self)//"rocket"
+			{
+				if (infront(self, target))//ACEAI_InfrontBot(self, target) //ACEAI_InfrontEnemy();
+				{
+					self->movetarget = target;//hypov8 todo: timeout loop
+					return;
+				}
+				skipItem = true;
+			}
+			else if (botItemID == ITEMLIST_GRENADE) //"grenade"
 			{
 				self->movetarget = target;//hypov8 todo: timeout loop
 				return;
 			}
-			isRocket = true;
-		}
-		if (strcmp(target->classname, "grenade") == 0)			
-		{
-			self->movetarget = target;//hypov8 todo: timeout loop
-			return;
 		}
 
-		if (!isRocket)
+		if (!skipItem)
 		{
-			VectorCopy(target->s.origin, itemOrigin);
+			/*VectorCopy(target->s.origin, itemOrigin);
 
 			//special. trig push dont have origin
-			if (strcmp(target->classname, "trigger_push") == 0)
+			if (botItemID == ITEMLIST_TRIG_PUSH )//"trigger_push"
 			{
 				VectorCopy(target->maxs, v1);
 				VectorCopy(target->mins, v2);
 				itemOrigin[0] = (v1[0] - v2[0]) / 2 + v2[0];
 				itemOrigin[1] = (v1[1] - v2[1]) / 2 + v2[1];
 				itemOrigin[2] = (v1[2] - v2[2]) / 2 + v2[2];
-			}
+			}*/
 
-			if (ACEIT_IsReachable(self, itemOrigin))
+			if (ACEIT_IsItemReachable(self, target, botItemID))// itemOrigin))
 			{
 				if (ACEAI_InfrontBot(self, target)) //look 360 deg for weapons
 				{
-					float dist = VectorDistance(target->s.origin, self->s.origin);
-					index = ACEIT_ClassnameToIndex(target->classname, target->style); //hypov8 add safe styles
-					weight = ACEIT_ItemNeed(self, index, target->timestamp, target->spawnflags);
-
+					weight = ACEIT_ItemNeed(self, botItemID, target->timestamp, target->spawnflags);
+					dist = VectorDistance(target->s.origin, self->s.origin);
 					weight /= dist;//closer??
 
 					if (weight > best_weight)
@@ -465,7 +429,7 @@ static void ACEAI_PickShortRangeGoal(edict_t *self)
 	{
 		self->movetarget = best;
 
-		if (level.bot_debug_mode == 1 && self->goalentity != self->movetarget) //add hypo stop console nag when localnode is on )
+		if (game.bot_debug_mode == 1 && self->goalentity != self->movetarget) //add hypo stop console nag when localnode is on )
 			debug_printf("%s selected a %s for SR goal.\n", self->client->pers.netname, self->movetarget->classname);
 		
 		self->goalentity = best;
@@ -485,8 +449,8 @@ qboolean ACEAI_PickShortRangeGoalSpawned(edict_t *self)
 	edict_t *target;
 	float weight, best_weight = 0.0;
 	edict_t *best = NULL;
-	int index;
-	qboolean goal = false;
+	botItemID_t botItemID;
+	qboolean foundGoal = false, skipItem;
 	int localWeaponDist = 416;
 
 	// look for a target (should make more efficent later)
@@ -494,25 +458,30 @@ qboolean ACEAI_PickShortRangeGoalSpawned(edict_t *self)
 
 	while (target)
 	{
+		skipItem = FALSE;
+
 		if (target->classname == NULL)
-			return goal;
+			return foundGoal; //skipItem
 
-		if (ACEIT_IsReachable(self, target->s.origin) && target->solid != SOLID_NOT)
-		{		
-			if (strncmp(target->classname, "w", 1) == 0)
+		if (target->item)
+		{
+			botItemID = ACEIT_ClassnameToIndex(target, false);
+
+			//weapon
+			if (botItemID >= ITEMLIST_WEP_START && botItemID <= ITEMLIST_WEP_END)
 			{
-				index = ACEIT_ClassnameToIndex(target->classname, target->style); //hypov8 add safe styles
-				weight = ACEIT_ItemNeedSpawned(self, index, target->timestamp, target->spawnflags);
-
-				if (weight > best_weight)
+				if (target->solid != SOLID_NOT && ACEIT_IsItemReachable(self, target, botItemID)) //->s.origin))
 				{
-					best_weight = weight;
-					best = target;
+					//if (target->classname[] == 'w')
+					weight = ACEIT_ItemNeed_justSpawned(self, botItemID, target->timestamp, target->spawnflags);
+					if (weight > best_weight)
+					{
+						best_weight = weight;
+						best = target;
+					}
 				}
 			}
-			
 		}
-
 		// next target
 		target = findradius(target, self->s.origin, localWeaponDist); //true=bot
 	}
@@ -521,13 +490,13 @@ qboolean ACEAI_PickShortRangeGoalSpawned(edict_t *self)
 	{
 		self->movetarget = best;
 
-		if (level.bot_debug_mode == 1 && self->goalentity != self->movetarget) //add hypo stop console nag when localnode is on )
+		if (game.bot_debug_mode == 1 && self->goalentity != self->movetarget) //add hypo stop console nag when localnode is on )
 			debug_printf("%s selected a %s for SR Spawn goal.\n", self->client->pers.netname, self->movetarget->classname);
 
 		self->goalentity = best;
-		goal = true;
+		foundGoal = true;
 	}
-	return goal;
+	return foundGoal;
 }
 
 
@@ -536,9 +505,16 @@ qboolean ACEAI_PickShortRangeGoalSpawned(edict_t *self)
 static qboolean ACEAI_WeaponCount(edict_t *self)
 {
 	int			i;
-	gitem_t		*it;
 	int wepCount = 0;
 
+#if 1
+	for ( i = ITEMLIST_WEP_START; i <= ITEMLIST_WEP_END; i++)
+	{
+		if (self->client->pers.inventory[aceID_toItemID[i]])
+			wepCount++;
+	}
+#else
+	gitem_t		*it;
 	for (i = 1; i <= game.num_items /*MAX_ITEMS*/; i++) //hypov8 last wep is item #16, change if we get more weps 
 	{
 		if (!self->client->pers.inventory[i])
@@ -553,6 +529,7 @@ static qboolean ACEAI_WeaponCount(edict_t *self)
 
 		wepCount++;
 	}
+#endif
 
 	if (wepCount > self->acebot.num_weps)
 	{
@@ -561,7 +538,27 @@ static qboolean ACEAI_WeaponCount(edict_t *self)
 	}
 	return false;
 }
+qboolean ACEAI_isValidTarget(edict_t *self, edict_t *other)
+{
+	if (!other->acebot.is_validTarget)
+		return FALSE;
 
+	if (other == self)
+		return FALSE;
+
+	if (teamplay->value)
+	{
+		if (!other->client->pers.team)
+			return FALSE;
+		if (other->client->pers.team == self->client->pers.team)
+			return FALSE;
+	}
+
+	//if (ACEAI_Enemy_ToFarHM(self, other)) // BEGIN HITMEN
+	//	return FALSE;
+
+	return TRUE;
+}
  //recheck keeps looking 4 same player once node reached
 qboolean ACEAI_PickShortRangeGoal_Player (edict_t *self, qboolean reCheck)
 {
@@ -586,45 +583,35 @@ qboolean ACEAI_PickShortRangeGoal_Player (edict_t *self, qboolean reCheck)
 		if (random() > 0.5/*&&self->acebot.isChasingEnemy*/)
 		{
 			self->acebot.isChasingEnemy = false;
-			self->acebot.enemyID = -1;
+			self->acebot.enemyID = 0;
 			self->acebot.enemyAddFrame = 0;
 			ACEAI_PickLongRangeGoal(self);
 			return false;
 		}
 		else
 		{
-			int i;
-			short int node; //hypo
+			//int i;
+			short node; //hypo
 			float best_weight = 0.0;
-			short current_node, goal_node = INVALID;
+			short current_node;
 			self->acebot.targetPlayerNode = 0;
 
-			for (i = 1; i <= (int)maxclients->value; i++)
+			//for (i = 1; i <= (int)maxclients->value; i++)
 			{
-				edict_t *players = g_edicts + i;
-				if (!players->acebot.is_validTarget)
-					continue;
+				edict_t *enemy = g_edicts + self->acebot.enemyID;
 
-				if (players == self
-					|| players->solid == SOLID_NOT
-					|| players->movetype == MOVETYPE_NOCLIP
-					|| players->flags & FL_GODMODE
-					|| players->client->invincible_framenum > level.framenum
-					|| (teamplay->value && players->client->pers.team == self->client->pers.team))
-					continue;
+				if (!ACEAI_isValidTarget(self, enemy))
+					return false;
 
-				if (i != self->acebot.enemyID)
-					continue;
-
-				node = ACEND_FindClosestNode(players, BOTNODE_DENSITY, BOTNODE_ALL);
-				if (node == INVALID)
+				node = ACEND_FindClosestNode(enemy, BOTNODE_DENSITY, BOTNODE_ALL);
+				if (node == INVALID_BOTNODE )
 				{
 					ACEAI_Reset_Goal_Node(self, 1.0, "No close node for SRG (Player).");
 					return false;
 				}
 
 				current_node = ACEND_FindClosestReachableNode(self, BOTNODE_DENSITY, BOTNODE_ALL);
-				if (current_node == INVALID)
+				if (current_node == INVALID_BOTNODE )
 				{
 					ACEAI_Reset_Goal_Node(self, 1.0, "No close node for SRG (Bot).");
 					return false;
@@ -642,8 +629,9 @@ qboolean ACEAI_PickShortRangeGoal_Player (edict_t *self, qboolean reCheck)
 				self->acebot.isChasingEnemy = true;
 				self->acebot.node_goal = node;
 
-				if (players != NULL && level.bot_debug_mode == 1) //add hypo stop console nag when localnode is on )
-					debug_printf("%s selected a %s at node %d for SRG (Player).\n", self->client->pers.netname, players->classname, node);
+				if (enemy != NULL && game.bot_debug_mode == 1) //add hypo stop console nag when localnode is on )
+					debug_printf("%s selected a %s at node %d for SRG (Player).\n", 
+					self->client->pers.netname, enemy->classname, node);
 
 				return true;
 			}
@@ -663,7 +651,7 @@ void ACEAI_PickLongRangeGoal(edict_t *self)
 	int i;
 	short int node; //hypo
 	float weight,best_weight=0.0;
-	short current_node, goal_node = INVALID;
+	short current_node, goal_node = INVALID_BOTNODE;
 	edict_t *goal_ent = NULL;
 	edict_t*players;
 	int cost;
@@ -674,7 +662,7 @@ void ACEAI_PickLongRangeGoal(edict_t *self)
 
 	self->acebot.node_current = current_node;
 	
-	if(current_node == INVALID)
+	if(current_node == INVALID_BOTNODE)
 	{
 		ACEAI_Reset_Goal_Node(self, 1.0, "No close node for LRG.");
 		return;
@@ -708,7 +696,7 @@ void ACEAI_PickLongRangeGoal(edict_t *self)
 			continue;
 
 		cost = ACEND_FindCost(current_node, item_table[i].node);
-		if (cost == INVALID ||cost < 2) // ignore invalid and very short hops 
+		if (cost < 2) // ignore invalid and very short hops 
 			continue;
 	
 
@@ -723,6 +711,43 @@ void ACEAI_PickLongRangeGoal(edict_t *self)
 		}
 	}
 
+	///////////////////////////////////////////////////////
+	// Cash!!!
+	///////////////////////////////////////////////////////
+	if ((int)teamplay->value == 1 
+		&& self->client->pers.currentcash < MAX_CASH_PLAYER //150
+		&& self->client->pers.bagcash < 100) //MAX_BAGCASH_PLAYER 200
+	{
+		int startIndex = (int)maxclients->value + BODY_QUEUE_SIZE + 1; //level.body_que
+		for (i = startIndex; i < game.num_items; i++)
+		{
+			players = g_edicts + i;
+
+			if (players->acebot.botEntityID >= ITEMLIST_CASHROLL
+				&& players->acebot.botEntityID <= ITEMLIST_CASHBAGLARGE)
+			{
+				weight = ACEIT_ItemNeed(self, players->acebot.botEntityID, players->timestamp, players->spawnflags);
+				if (weight <= 0.0f)
+					continue;
+				node = ACEND_FindClosestNode(players, BOTNODE_DENSITY, BOTNODE_ALL);
+				cost = ACEND_FindCost(current_node, node);
+				if (cost < 2) // ignore invalid and very short hops 
+					continue;
+
+				weight *= random(); // Allow random variations
+				weight /= (float)cost; // Check against cost of getting there
+
+				if (weight > best_weight)
+				{
+					best_weight = weight;
+					goal_node = node;
+					goal_ent = players;
+				}
+			}
+		}
+	}
+
+
 	self->acebot.targetPlayerNode = 0; //add hypov8
 	///////////////////////////////////////////////////////
 	// Players
@@ -732,23 +757,16 @@ void ACEAI_PickLongRangeGoal(edict_t *self)
 	for (i = 1; i <= (int)maxclients->value; i++)
 	{
 		players = g_edicts + i;
-		if (!players->acebot.is_validTarget)
+		if (!ACEAI_isValidTarget(self , players))
 			continue;
 
-		if (players == self
-			|| players->solid == SOLID_NOT
-			|| players->movetype == MOVETYPE_NOCLIP
-			|| players->flags & FL_GODMODE
-			|| players->client->invincible_framenum > level.framenum
-			|| (teamplay->value && players->client->pers.team == self->client->pers.team))
-			continue;
 		//node = ACEND_FindClosestReachableNode(players[i],BOTNODE_DENSITY,BOTNODE_ALL);
 		node = ACEND_FindClosestNode(players,BOTNODE_DENSITY,BOTNODE_ALL);
-		if (node == INVALID) ////hypo added to stop below returning crapola 
+		if (node == INVALID_BOTNODE)
 			continue;
 
 		cost = ACEND_FindCost(current_node, node);
-		if(cost == INVALID || cost < 3) // ignore invalid and very short hops
+		if(cost < 3) // ignore invalid and very short hops
 			continue;
 
 		// BEGIN HITMEN
@@ -763,7 +781,10 @@ void ACEAI_PickLongRangeGoal(edict_t *self)
 		else
 		{
 			weight = 0.3;
-			if (players->acebot.is_hunted && self->health>80 && self->acebot.num_weps > 3){
+			if (players->acebot.is_hunted 
+				&& self->health>80 
+				&& self->acebot.num_weps > 3)
+			{
 				cost /= 2; //perswade some more
 				weight = 6; //lets go hunting
 			}
@@ -781,8 +802,8 @@ void ACEAI_PickLongRangeGoal(edict_t *self)
 		}	
 	}
 
-	// If do not find a goal, go wandering....
-	if(best_weight == 0.0 || goal_node == INVALID)
+	// cant find a goal, go wandering....
+	if(best_weight == 0.0 || goal_node == INVALID_BOTNODE )
 	{
 		ACEAI_Reset_Goal_Node(self, 1.0, "Did not find a LR goal");
 		return; // no path? 
@@ -792,13 +813,15 @@ void ACEAI_PickLongRangeGoal(edict_t *self)
 	self->acebot.state = BOTSTATE_MOVE;
 	self->acebot.node_tries = 0; // Reset the count of how many times we tried this goal
 	 
-	if (goal_ent != NULL && level.bot_debug_mode == 1) //add hypo stop console nag when localnode is on )
+	if (goal_ent != NULL && game.bot_debug_mode == 1) //add hypo stop console nag when localnode is on )
 		if (goal_ent->client)
-			debug_printf("%s selected %s at node %d for LR goal.\n",self->client->pers.netname, goal_ent->client->pers.netname, goal_node);
+			debug_printf("%s selected %s at node %d for LR goal.\n",
+				self->client->pers.netname, goal_ent->client->pers.netname, goal_node);
 		else
-			debug_printf("%s selected a %s at node %d for LR goal.\n",self->client->pers.netname, goal_ent->classname, goal_node);
+			debug_printf("%s selected a %s at node %d for LR goal.\n",
+				self->client->pers.netname, goal_ent->classname, goal_node);
 
-	ACEND_SetGoal(self,goal_node, goal_ent);
+	ACEND_SetGoal(self, goal_node, goal_ent);
 
 }
 
@@ -840,19 +863,22 @@ static qboolean ACEAI_VisibleEnemy(edict_t *self, edict_t *other, qboolean isBes
 	self->acebot.aimLegs = 0;
 	self->acebot.enemyOriginZoffset = 0;
 
-	if (self->client->pers.weapon)
+	if (!self->client->pers.weapon)
+		return false;
+
+	//if (self->client->pers.weapon)
 	{
-		if (Q_stricmp(self->client->pers.weapon->classname, "weapon_bazooka") == 0)
+		botItemID_t aceWepID = itemToAce[ITEM_INDEX(self->client->pers.weapon)];
+		if (aceWepID == ITEMLIST_BAZOOKA)
 		{
 			isBooz = true;
 			isBullet = false;
 		}
-		else if (Q_stricmp(self->client->pers.weapon->classname, "weapon_grenadelauncher") == 0) //hypov8 todo: flammer ok?
+		else if (aceWepID == ITEMLIST_GRENADELAUNCHER) //hypov8 todo: flammer ok?
 		{
 			isBullet = false;
 		}
-		else if (Q_stricmp(self->client->pers.weapon->classname, "weapon_crowbar") == 0
-				|| Q_stricmp(self->client->pers.weapon->classname, "Pipe") == 0)
+		else if (aceWepID == ITEMLIST_CROWBAR || aceWepID == ITEMLIST_BLACKJACK)
 		{
 			isBullet = false;
 			isCrowbar = true;
@@ -860,7 +886,6 @@ static qboolean ACEAI_VisibleEnemy(edict_t *self, edict_t *other, qboolean isBes
 	}
 
 	//used for top player using bullets. more accurate between gaps
-
 	if (isBullet)
 	{
 		mask = MASK_BOT_ATTACK_LEAD;
@@ -931,10 +956,33 @@ static float ACEAI_SkillMP(float skillMulti, float CvarSkill)
 {
 	float skill = CvarSkill * skillMulti;
 
-	if (skill < 0.0f) 		skill = 0.0f;
-	else if (skill >4.0f)	skill = 4.0f;
+	if (skill < 0.0f)
+		skill = 0.0f;
+	else if (skill >4.0f)
+		skill = 4.0f;
 
 	return skill;
+}
+
+void ACEAI_CalculatePlayerCounts()
+{
+	int i;
+	edict_t *player;
+
+
+	level.ace_num_activeBots = 0;
+	level.ace_num_activePlayers = 0;
+
+	for_each_player_inc_bot(player, i)
+	{
+		if (player->client->pers.spectator == SPECTATING)
+			continue;
+
+		if (player->acebot.is_bot)
+			level.ace_num_activeBots++;
+		else
+			level.ace_num_activePlayers++;
+	}
 }
 
 static void ACEAI_CalculatePlayerState()
@@ -946,9 +994,13 @@ static void ACEAI_CalculatePlayerState()
 	float skill = sv_botskill->value;
 	edict_t	*players;
 
-	num_players = 0;
-	num_bots = 0;
+	int num_players = 0;
+	int num_bots = 0;
 
+	//update all player counts
+	ACEAI_CalculatePlayerCounts();
+	//num_bots = level.ace_num_activeBots;
+	//num_players = level.ace_num_activePlayers;
 
 	total = 0;
 	for (i = 1; i <= (int)maxclients->value; i++)
@@ -958,9 +1010,10 @@ static void ACEAI_CalculatePlayerState()
 		//reset values every frame
 		players->acebot.is_validTarget = false;
 		players->acebot.is_hunted = false;
-
+		players->acebot.PM_firstPlayer = false;
 
 		if (!players->inuse
+			|| players->health < 1
 			|| players->flags & FL_GODMODE
 			|| players->client == NULL
 			|| players->client->pers.spectator == SPECTATING)
@@ -982,7 +1035,7 @@ static void ACEAI_CalculatePlayerState()
 
 
 		if (players->client->invincible_framenum > level.framenum)	{
-			players->acebot.pm_last_node = INVALID;	//is_validTarget = false;
+			players->acebot.pm_last_node = INVALID_BOTNODE;	//is_validTarget = false;
 		}
 		else // route/attack this player		
 			players->acebot.is_validTarget = true;	
@@ -1009,8 +1062,12 @@ static void ACEAI_CalculatePlayerState()
 	if (total >1 && count >1)
 	{
 		score = botRankScores[0] - botRankScores[1];
-		if (score > 3 && !g_edicts[botRankPlayerNum[0]].acebot.is_bot)
-			(g_edicts + botRankPlayerNum[0])->acebot.is_hunted = true;
+		if (score > 3)
+		{
+			players = &g_edicts[botRankPlayerNum[0]];
+			if (!players->acebot.is_bot)
+				players->acebot.is_hunted = true;
+		}
 	}
 }
 #if HYPOBOTS
@@ -1022,7 +1079,7 @@ static qboolean ACEAI_PickOnBestPlayer(int playerNum)
 		tmpScore = botRankScores[0] - botRankScores[1];
 		if (tmpScore > 3)
 		{
-			if (level.bot_debug_mode && level.framenum %10 == 0)
+			if (game.bot_debug_mode && level.framenum %10 == 0)
 				debug_printf("    ******Best Player****** Targeted by bots.\n");
 	
 			return true;
@@ -1032,6 +1089,30 @@ static qboolean ACEAI_PickOnBestPlayer(int playerNum)
 }
 #endif
 
+static void ACEAI_CalculateItemID()
+{
+	edict_t *ent;
+	int i;
+
+	//check new items(classname). issue an entity ID
+	i = (int)maxclients->value + BODY_QUEUE_SIZE + 1; //level.body_que
+	for (; i < globals.num_edicts; i++) //game.num_items
+	{
+		ent = g_edicts + i;
+
+		//catch any freed items
+		if (!ent->inuse || !ent->classname || ent->solid == SOLID_NOT )
+		{
+			if (ent->acebot.botEntityID)
+				ent->acebot.botEntityID = 0;
+			continue;
+		}
+
+		//new item, add ID
+		if (!ent->acebot.botEntityID)
+			ent->acebot.botEntityID = ACEIT_ClassnameToIndex(ent, true);
+	}
+}
 
 void ACEAI_G_RunFrame(void)
 {
@@ -1044,11 +1125,12 @@ void ACEAI_G_RunFrame(void)
 		gi.cvar_set("sv_botskill", "4.0");
 
 	ACEAI_CalculatePlayerState(); //set hunted, player/bot count etc..
+	ACEAI_CalculateItemID(); //assign id to new items, remove id on invalid items(eg health taken)
+
 
 	if (level.bots_spawned && (level.modeset == MATCH || level.modeset == PUBLIC))
 	{
-		ent = &g_edicts[0];
-		ent++;
+		ent = g_edicts + 1;
 		for (i = 1; i <= (int)maxclients->value; i++, ent++)
 		{
 			//ent = g_edicts + i;
@@ -1057,6 +1139,8 @@ void ACEAI_G_RunFrame(void)
 				ACEAI_Think(ent);
 			else
 			{
+				if (!ent->acebot.is_validTarget)
+					continue;
 				ent->acebot.PM_firstPlayer = false;
 				if (!foundFirstPlyr) //auto route on player 1
 				{
@@ -1068,10 +1152,10 @@ void ACEAI_G_RunFrame(void)
 						ACEND_PathMap(ent, false); //run every 100ms. jump is caught in p_client
 					}
 					else
-						ent->acebot.pm_last_node = INVALID;
+						ent->acebot.pm_last_node = INVALID_BOTNODE ;
 				}
 				else
-					ent->acebot.pm_last_node = INVALID;
+					ent->acebot.pm_last_node = INVALID_BOTNODE ;
 			}
 		}
 	}
@@ -1098,9 +1182,9 @@ static qboolean ACEAI_InfrontEnemy(edict_t *self, edict_t *other)
 	VectorNormalize(vec);
 	dot = DotProduct(vec, forward);
 	//hypov8
-	fov = .25;
+	fov = .25f;
 	if (skill>3.0f)
-		fov = (4 - skill) - 1;	//-1 to 0.0 
+		fov = (4.0f - skill) - 1.0f;	//-1 to 0.0 
 	//1.0 is dead ahead
 	if (dot > fov)
 		return true;
@@ -1122,20 +1206,27 @@ static qboolean ACEAI_Enemy_ToFarHM(edict_t *self,edict_t *enemy )
 {
 	//vec3_t v;
 	float range;
+	int wepIdx;
+	gitem_t * wep;
+
 	if (!sv_hitmen->value /*enable_hitmen*/)
 		return false;
 
-
-	//if (self->client->pers.weapon == FindItem("Crowbar"))
-		//return;
+	wep = self->client->pers.weapon;
+	if (!wep)
+		return true;
+	wepIdx = itemToAce[ITEM_INDEX(wep)];
 
 	//distance.
 	range = VectorDistance(self->s.origin, enemy->s.origin);
 
 	// Crowbar
-	if (!strcmp(self->client->pers.weapon->pickup_name, "Crowbar"))
-		if (range > 48)	
+	//if (!strcmp(self->client->pers.weapon->pickup_name, "Crowbar"))
+	if (wepIdx == ITEMLIST_CROWBAR)
+	{
+		if (range > 48)
 			return true;
+	}
 	// "Grenade Launcher"
 	if (game.Current_Weapon == 5)
 		if (range < 50 || range >720)	
@@ -1149,22 +1240,8 @@ static qboolean ACEAI_Enemy_ToFarHM(edict_t *self,edict_t *enemy )
 
 }
 
-///////////////////////////////////////////////////////////////////////
-// Scan for enemy (simplifed for now to just pick any visible enemy)
-///////////////////////////////////////////////////////////////////////
-static qboolean ACEAI_FindEnemy(edict_t *self)
+static qboolean ACEAI_ReadyToAttack(edict_t *self)
 {
-	int i;
-	int	j = -1;
-	float range, range_tmp = 0;
-	qboolean underAttack = false;
-
-#if 0// HYPODEBUG
-	if (self->s.number == 25)
-		return false;
-
-#endif
-
 	//reloading?
 	if (self->client->weaponstate != WEAPON_READY && self->client->weaponstate != WEAPON_FIRING)
 		return false;
@@ -1178,108 +1255,116 @@ static qboolean ACEAI_FindEnemy(edict_t *self)
 	if (self->health < 1)
 		return false;
 
+	return true;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Scan for enemy (simplifed for now to just pick any visible enemy)
+///////////////////////////////////////////////////////////////////////
+static qboolean ACEAI_FindVisibleEnemy(edict_t *self)
+{
+	int i, bestID = 0;
+	float range, range_tmp = 0;
+	qboolean underAttack = false;
+	edict_t *enemy;
+
+
 	//hypov8 shoot enemy faster if being attacked
 	if (self->acebot.lastDamageTimer >= (level.framenum - 40)) //4 seconds. allow for skill
 		underAttack = true;
 
+	for (i = 1; i <= (int) maxclients->value; i++) //num_players
+	{
+		enemy = g_edicts + i;
 
-	 for (i = 1; i <= (int) maxclients->value; i++) //num_players
-	 {
-		 edict_t *players;
-		 players = g_edicts + i;
+		//reset to no players stop bot hunting same player after death
+		if (self->acebot.enemyID == i 
+			&& enemy->health < 1)
+		{
+			self->acebot.enemyID = 0;
+			self->enemy = NULL;
+			continue;
+		}
 
-		 if (!players->acebot.is_validTarget)
-			 continue;
+		if (!ACEAI_isValidTarget(self , enemy))
+			continue;
 
-		 //reset to no players stop bot hunting same player after death
-		 if (self->acebot.enemyID == i && players->health < 1)		{
-			 self->acebot.enemyID = -1;
-			 self->enemy = NULL;
-			 continue;
-		 }
+		if (ACEAI_Enemy_ToFarHM(self, enemy)) // BEGIN HITMEN
+			continue;
 
-		 if (players->deadflag)
-			 continue;
-		 if (players->health < 1)
-			 continue;
-
-		 if (players == self
-			 || players->solid == SOLID_NOT
-			 || players->movetype == MOVETYPE_NOCLIP
-			 || players->flags & FL_GODMODE //addhypov8
-			 || players->client->invincible_framenum > level.framenum
-			 || (teamplay->value && self->client->pers.team == players->client->pers.team) //on same team
-			 || ACEAI_Enemy_ToFarHM(self, players)) // BEGIN HITMEN
-			 continue;
+		if (!ACEAI_VisibleEnemyPVS(self, enemy))
+			continue;
+		
+		if (!ACEAI_VisibleEnemy(self, enemy, enemy->acebot.is_hunted))
+			continue;
 
 		// player is in direct sight. no solid walls
-		 if (!players->deadflag && ACEAI_VisibleEnemyPVS(self, players))
+
+		if ((int)sv_bot_hunt->value 
+			&& enemy->acebot.is_bot == 0 	
+			&& enemy->acebot.is_hunted) //hypov8 add. stop top player with force!! :)
 		{
-			qboolean visable = ACEAI_VisibleEnemy(self, players, players->acebot.is_hunted);
-
-			if ((int)sv_bot_hunt->value && players->acebot.is_bot == 0 	
-				&& players->acebot.is_hunted //hypov8 add. stop top player with force!! :)
-				&& visable)
-			{
-				self->enemy = players;
-				self->acebot.botSkillDeleyTimer = 0;
-				return true;
-			}
-
-			//line of sight?
-			if (!visable) //HYPODEBUG.. enable true to test
-				continue;
+			self->enemy = enemy;
+			self->acebot.botSkillDeleyTimer = 0;
+			return true;
+		}
 			
-			//just keep shooting last target for now
-			if (self->acebot.enemyID == i)
-			{
-				self->enemy = players;
-				return true;
-			}
+		//just keep shooting last target for now
+		if (self->acebot.enemyID == i)
+		{
+			self->enemy = enemy;
+			return true;
+		}
 
-			//hypo dont add a new target if not infront. ignore if hunted or under attack
-			//this stops bot turning a full 360. using skill %))
-			if (!players->acebot.is_hunted && !underAttack && !ACEAI_InfrontEnemy(self, players))
-				continue;
+		//hypo dont add a new target if not infront. ignore if hunted or under attack
+		//this stops bot turning a full 360. using skill %))
+		if (!underAttack 
+			&& !enemy->acebot.is_hunted 
+			&& !ACEAI_InfrontEnemy(self, enemy))
+			continue;
 
-			// Base selection on distance.	
-			range = VectorDistance(self->s.origin, players->s.origin);
-			if (players->acebot.is_hunted)
-				range /= 2;
+		// Base selection on distance.	
+		range = VectorDistance(self->s.origin, enemy->s.origin);
+		if (enemy->acebot.is_hunted)
+			range /= 2;
 			
-			if (range_tmp)
-			{
-				if (range < range_tmp)
-					j = i; //j is new closer player
-			}
-			else
-			{
-				range_tmp = range;
-				j = i;
-			}
+		if (range_tmp)
+		{
+			if (range < range_tmp)
+				bestID = i; //j is new closer player
+		}
+		else
+		{
+			range_tmp = range;
+			bestID = i;
 		}
 	}
 
 	// set a new target
-	if (j != -1)
+	if (bestID)
 	{
-		self->acebot.enemyID = j;
+		self->acebot.enemyID = bestID;
 		self->acebot.enemyAddFrame = level.framenum;
 
 		if (self->client->weaponstate == WEAPON_FIRING)
-			self->acebot.botSkillDeleyTimer = level.time + ((4.0f - self->acebot.botSkillCalculated) *0.35f); //hypov8 target changed. shoot next closer player sooner
+		{	//hypov8 target changed. shoot next closer player sooner
+			self->acebot.botSkillDeleyTimer = level.time +
+				((4.0f - self->acebot.botSkillCalculated) *0.35f); 
+		}
 		else if (underAttack)
-			self->acebot.botSkillDeleyTimer = level.time + ((4.0f - self->acebot.botSkillCalculated) *0.5f); //hypov8 attacked. shoot faster. 2 sec max
+		{	//hypov8 attacked. shoot faster. 2 sec max
+			self->acebot.botSkillDeleyTimer = level.time +
+				((4.0f - self->acebot.botSkillCalculated) *0.5f);
+		}
 		else
-			self->acebot.botSkillDeleyTimer = level.time + ((4.0f - self->acebot.botSkillCalculated) *0.75f); //give player 3 seconds(default) leway between seeing n being shot
-
+		{	//give player 3 seconds(default) leway between seeing n being shot
+			self->acebot.botSkillDeleyTimer = level.time +
+				((4.0f - self->acebot.botSkillCalculated) *0.75f);
+		}
 		return false;
-
 	}
 
-
 	return false; //nothing!!!
-  
 }
 
 
@@ -1289,35 +1374,36 @@ static qboolean ACEAI_FindEnemy(edict_t *self)
 ///////////////////////////////////////////////////////////////////////
 static void ACEAI_PreChooseWeaponDM(edict_t *self)
 {	
+	
 	switch (self->acebot.randomWeapon)
 	{
 	case 0:
 		{
 			// always favor the HMG
-			if (ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(0,1))))
+			if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_HEAVYMACHINEGUN]]))
 				return;
-			else if (ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(0,2))))
+			else if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_BAZOOKA]]))
 				return;
-			else if (ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(0,3))))
+			else if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_GRENADELAUNCHER]]))
 				return;
-			else if (ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(0,4))))
+			else if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_FLAMETHROWER]]))
 				return;
-			else if (ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(0,5))))
+			else if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_TOMMYGUN]]))
 				return;
 		}
 		break;
 	case 1:
 		{
 			// always favor the boozooka
-			if (ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(1,1))))
+			if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_BAZOOKA]]))
 				return;
-			else if (ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(1,2))))
+			else if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_HEAVYMACHINEGUN]]))
 				return;
-			else if (ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(1,3))))
+			else if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_TOMMYGUN]]))
 				return;
-			else if (ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(1,4))))
+			else if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_GRENADELAUNCHER]]))
 				return;
-			else if (ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(1,5))))
+			else if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_FLAMETHROWER]]))
 				return;
 		}
 		break;
@@ -1325,29 +1411,33 @@ static void ACEAI_PreChooseWeaponDM(edict_t *self)
 	default:
 		{
 			// always favor the tommy
-			if (ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(2,1))))
+			if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_TOMMYGUN]]))
 				return;
-			else if (ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(2,2))))
+			else if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_HEAVYMACHINEGUN]]))
 				return;
-			else if (ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(2,3))))
+			else if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_BAZOOKA]]))
 				return;
-			else if (ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(2,4))))
+			else if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_GRENADELAUNCHER]]))
 				return;
-			else if (ACEIT_ChangeWeapon(self, FindItem(ACEAI_Randwep(2,5))))
+			else if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_FLAMETHROWER]]))
 				return;
 		}
 		break;
 	} //end switch
 
 	//no weps so chose shotty?
-	if (ACEIT_ChangeWeapon(self, FindItem("Shotgun")))
+	if (ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_SHOTGUN]]))
 		return;
 
 }
 
-// select a weapon b4 we find enamy
+// select a weapon b4 we find enemy
 static void ACEAI_PreChooseWeapon(edict_t *self)
 {
+	int refresh = ((level.framenum + self->s.number) % 10) == 0;
+	if (!refresh)
+		return;
+
 	if (sv_hitmen->value) /*enable_hitmen*/
 		ACEAI_ChooseWeaponHM(self);//select wep if it has ammo
 	else if (ACEAI_WeaponCount(self))
@@ -1362,19 +1452,43 @@ void ACEAI_Reset_Goal_Node(edict_t *self, float wanderTime, char* eventName)
 	//if (self->acebot.node_goal != INVALID)
 	{
 		self->acebot.node_ent = NULL;
-		self->acebot.node_next = INVALID;
-		self->acebot.node_goal = INVALID;
+		self->acebot.node_next = BOTNODE_INVALID;
+		self->acebot.node_goal = BOTNODE_INVALID;
 		self->acebot.state = BOTSTATE_WANDER;
 		self->acebot.wander_timeout = level.time + wanderTime;
 		if (eventName[0])
 		{
-			if (level.bot_debug_mode == 1) //add hypo stop console nag when localnode is on )
+			if (game.bot_debug_mode == 1) //add hypo stop console nag when localnode is on )
 				debug_printf("%s Wandering: %s\n", self->client->pers.netname, eventName);
 		}
 	}
 }
 
 
+#if 1
+void BOT_TIME_DIFF(int startTme, int diffTime, char *str, int mode)
+{
+#if HYPODEBUG
+	char *moveStr;
+
+	switch (mode)
+	{
+		default:
+		case BOTSTATE_NONE:   moveStr = "NONE";   break;
+		case BOTSTATE_MOVE:   moveStr = "MOVE";   break;
+		case BOTSTATE_ATTACK: moveStr = "ATTACK"; break;
+		case BOTSTATE_WANDER: moveStr = "WANDER"; break;
+		case BOTSTATE_FLEE:   moveStr = "FLEE";   break;
+	}
+
+	diffTime = Sys_Milliseconds() - startTme;
+	if (diffTime > 1)
+	{
+		gi.dprintf("-Bot SyncDelay At %s (%dms) MoveMode: %s\n", str, diffTime, moveStr);
+	}
+#endif
+}
+#else
 #if HYPODEBUG
 //#define BOT_TIME_DIFF(base,diff) (diff=Sys_Milliseconds()-base;if(diff>1)gi.dprintf("timediff LRG=%d.\n",diff);)
 #define BOT_TIME_DIFF(base,diff,str,mode)\
@@ -1384,7 +1498,7 @@ void ACEAI_Reset_Goal_Node(edict_t *self, float wanderTime, char* eventName)
 #else
 #define BOT_TIME_DIFF(a,b,c,d)(b=1)
 #endif
-
+#endif
 ///////////////////////////////////////////////////////////////////////
 // Main Think function for bot
 ///////////////////////////////////////////////////////////////////////
@@ -1393,11 +1507,12 @@ void ACEAI_Think(edict_t *self)
 	usercmd_t	ucmd;
 	float		tmpTimeout;
 	int base = curtime;
-	int timediff;
+	int timediff = 0;
 
 #if HYPODEBUG
 	if (!gi.inPVS(self->s.origin, self->s.origin))
-		gi.dprintf("Bot %s In Void at XYZ:(%f, %f, %f)\n",self->client->pers.netname, self->s.origin[0], self->s.origin[1], self->s.origin[2]);
+		gi.dprintf("Bot %s In Void at XYZ:(%f, %f, %f)\n",
+			self->client->pers.netname, self->s.origin[0], self->s.origin[1], self->s.origin[2]);
 #endif
 	////////////////////
 	// reset some values
@@ -1412,9 +1527,11 @@ void ACEAI_Think(edict_t *self)
 	self->client->pers.idle = curtime;
 	self->client->pers.lastpacket = curtime;
 
-	if (self->acebot.isMovingUpPushed)	{ 
+	if (self->acebot.isMovingUpPushed)	
+	{ 
 		self->acebot.next_move_time = level.time + 0.1f; //stops wander
-		if (self->groundentity && self->acebot.trigPushTimer < level.framenum){ //allow some time for lunch	
+		if (self->groundentity && self->acebot.trigPushTimer < level.framenum) //allow some time for lunch	
+		{
 			self->acebot.isMovingUpPushed = false;
 			self->acebot.wander_timeout = level.time -0.1f;
 		}
@@ -1430,7 +1547,8 @@ void ACEAI_Think(edict_t *self)
 	}
 
 
-	if (self->acebot.water_time >= level.framenum){
+	if (self->acebot.water_time >= level.framenum)
+	{
 		if (!self->groundentity){
 			ucmd.forwardmove = BOT_FORWARD_VEL;
 			ucmd.upmove = BOT_JUMP_VEL;
@@ -1457,9 +1575,12 @@ void ACEAI_Think(edict_t *self)
 	//////////////////////////
 	// Force respawn when dead
 	//////////////////////////
-	if (self->deadflag)	{
+	if (self->deadflag)	
+	{
 		self->client->buttons = 0;
-		ucmd.buttons = BUTTON_ATTACK;
+		self->acebot.attack_toggle = !self->acebot.attack_toggle;
+		if (self->acebot.attack_toggle)
+			ucmd.buttons = BUTTON_ATTACK;
 		if (self->velocity[2] > 0)
 			self->velocity[2] = 0;
 		ClientThink(self, &ucmd);
@@ -1469,27 +1590,31 @@ void ACEAI_Think(edict_t *self)
 	/////////////////////////////////////////////
 	//stop bot looking for recent enemy that didnt die
 	/////////////////////////////////////////////
-	if (self->acebot.isChasingEnemy){
+	if (self->acebot.isChasingEnemy)
+	{
 		if (self->acebot.enemyChaseFrame < level.framenum){
 			ACEAI_Reset_Goal_Node(self, 1.0, "Stoped looking for Enemy.");
 			self->acebot.isChasingEnemy = false;
-			self->acebot.enemyID = -1;
+			self->acebot.enemyID = 0;
 			self->enemy = NULL;
 		}
 	}
 	if (self->acebot.enemyAddFrame < level.framenum - 150){ //15 seconds, forget about old target
-		self->acebot.enemyID = -1;
+		self->acebot.enemyID = 0;
 		self->enemy = NULL;
 	}
 
 	/////////////////////////////////////////////
 	// pick a new long range goal
 	/////////////////////////////////////////////
-	if (self->acebot.state == BOTSTATE_WANDER && self->acebot.wander_timeout < level.time
-	&& !self->acebot.isMovingUpPushed && !self->acebot.isChasingEnemy)
+	if (self->acebot.state == BOTSTATE_WANDER
+		&& self->acebot.wander_timeout < level.time
+		&& !self->acebot.isMovingUpPushed
+		&& !self->acebot.isChasingEnemy)
+	{
 		ACEAI_PickLongRangeGoal(self);
-
-	BOT_TIME_DIFF(base, timediff, "LRG" , self->acebot.state);
+		BOT_TIME_DIFF(base, timediff, "LRG", self->acebot.state);
+	}
 
 	/////////////////////////////////////////////
 	// check if bot is moving?
@@ -1499,14 +1624,11 @@ void ACEAI_Think(edict_t *self)
 		self->acebot.suicide_timeout = level.time + 10.0;
 
 	tmpTimeout = self->acebot.suicide_timeout - level.time;
-	if (tmpTimeout < 6 && self->acebot.isOnLadder){
+	if (tmpTimeout < 6 && self->acebot.isOnLadder)
+	{
 		ACEAI_Reset_Goal_Node(self, 1.0, "Stuck on ladder, Turn 180.");
 		self->acebot.isOnLadder = false;
-		if (self->s.angles[YAW]>0) 
-			self->s.angles[YAW] -= 180.0;
-		else					   
-			self->s.angles[YAW] += 180.0;
-
+		self->s.angles[YAW] = anglemod(self->s.angles[YAW] + 180);
 		ucmd.forwardmove = BOT_FORWARD_VEL;
 		ucmd.angles[YAW] = ANGLE2SHORT(self->s.angles[YAW]);
 		ClientThink(self, &ucmd);
@@ -1542,7 +1664,7 @@ void ACEAI_Think(edict_t *self)
 	// Find enemies OR items 
 	// hypo serch weps if reloading etc.
 	////////////////////////////////////
-	if (ACEAI_FindEnemy(self))
+	if (ACEAI_ReadyToAttack(self) && ACEAI_FindVisibleEnemy(self))
 	{
 		//todo BOTSTATE_ATTACK. resume LRG
 		BOT_TIME_DIFF(base, timediff, "Enemy" , self->acebot.state);
@@ -1556,11 +1678,11 @@ void ACEAI_Think(edict_t *self)
 		ACEAI_PickShortRangeGoal_Player(self, false); 	// keep chasing enemy?
 		BOT_TIME_DIFF(base, timediff, "SRG Player", self->acebot.state);
 
-		if (self->acebot.state == BOTSTATE_WANDER)	{
+		if (self->acebot.state == BOTSTATE_WANDER) {
 			ACEMV_Wander(self, &ucmd);
 			BOT_TIME_DIFF(base, timediff, "Wander", self->acebot.state);
 		}
-		else if (self->acebot.state == BOTSTATE_MOVE)	{
+		else if (self->acebot.state == BOTSTATE_MOVE) {
 			ACEMV_Move(self, &ucmd);
 			BOT_TIME_DIFF(base, timediff, "Move", self->acebot.state);
 		}

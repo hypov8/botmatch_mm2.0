@@ -39,7 +39,11 @@ edict_t	*SV_TestEntityPosition (edict_t *ent)
 	trace = gi.trace (ent->s.origin, ent->mins, ent->maxs, ent->s.origin, ent, mask);
 	
 	if (trace.startsolid)
+#if 1
+		return trace.ent;
+#else
 		return g_edicts;
+#endif
 		
 	return NULL;
 }
@@ -424,6 +428,33 @@ pushed_t	pushed[MAX_EDICTS], *pushed_p;
 
 edict_t	*obstacle;
 
+//update by MH
+qboolean SV_PushObstacle(edict_t *pusher, edict_t *check, vec3_t move)
+{
+	edict_t *block;
+
+	do
+	{
+		block = SV_TestEntityPosition(check);
+		if (!block || block->movetype < MOVETYPE_WALK)
+			break;
+
+		// move this entity
+		pushed_p->ent = block;
+		VectorCopy(block->s.origin, pushed_p->origin);
+		VectorCopy(block->s.angles, pushed_p->angles);
+		pushed_p++;
+		VectorAdd(block->s.origin, move, block->s.origin);
+
+		// may have pushed them off an edge
+		if (block->groundentity != pusher && block->groundentity != check)
+			block->groundentity = NULL;
+	}
+	while (SV_PushObstacle(pusher, block, move));
+
+	return !block;
+}
+
 /*
 ============
 SV_Push
@@ -439,8 +470,9 @@ qboolean SV_Push (edict_t *pusher, vec3_t move, vec3_t amove)
 	int			i, e;
 	edict_t		*check, *block;
 	vec3_t		mins, maxs;
-	pushed_t	*p;
+	pushed_t	*p, *pushed_p1, *pushed_p2;
 	vec3_t		org, org2, move2, forward, right, up;
+	qboolean	rotate;
 
 	// clamp the move to 1/8 units, so the position will
 	// be accurate for client side prediction
@@ -463,8 +495,14 @@ qboolean SV_Push (edict_t *pusher, vec3_t move, vec3_t amove)
 	}
 
 // we need this for pushing things later
-	VectorSubtract (vec3_origin, amove, org);
-	AngleVectors (org, forward, right, up);
+	rotate = amove[0] || amove[1] || amove[2]; //update by MH
+	if (rotate)
+	{
+		VectorSubtract(vec3_origin, amove, org);
+		AngleVectors(org, forward, right, up);
+	}
+
+	pushed_p1 = pushed_p;
 
 // save the pusher's original position
 	pushed_p->ent = pusher;
@@ -501,9 +539,11 @@ qboolean SV_Push (edict_t *pusher, vec3_t move, vec3_t amove)
 			continue;
 		}
 
+#if 0 //update by MH
 		// Ridah, dead clients shouldn't block doors
 		if (check->client && (check->health <= 0 || !check->solid))
 			continue;
+#endif
 
 	// if the entity is standing on the pusher, it will definitely be moved
 		if (check->groundentity != pusher)
@@ -526,8 +566,13 @@ qboolean SV_Push (edict_t *pusher, vec3_t move, vec3_t amove)
 		if ((pusher->blocked == door_blocked) && !pusher->style && !(check->svflags & SVF_MONSTER))
 		{
 			// move it back
+#if 1 //update by MH
+			VectorCopy(pushed_p1->origin, pusher->s.origin);
+			VectorCopy(pushed_p1->angles, pusher->s.angles);
+#else
 			VectorSubtract (pusher->s.origin, move, pusher->s.origin);
 			VectorSubtract (pusher->s.angles, amove, pusher->s.angles);
+#endif
 			gi.linkentity (pusher);
 
 			obstacle = check;
@@ -536,6 +581,15 @@ qboolean SV_Push (edict_t *pusher, vec3_t move, vec3_t amove)
 
 		if ((pusher->movetype == MOVETYPE_PUSH) || (check->groundentity == pusher))
 		{
+#if 1 //update by MH
+			// check if this entity was already moved
+			for (p = pushed_p1; p < pushed_p; p++)
+				if (p->ent == check)
+					break;
+			if (p < pushed_p)
+				continue;
+			pushed_p2 = pushed_p;
+#endif
 			// move this entity
 			pushed_p->ent = check;
 			VectorCopy (check->s.origin, pushed_p->origin);
@@ -544,38 +598,85 @@ qboolean SV_Push (edict_t *pusher, vec3_t move, vec3_t amove)
 
 			// try moving the contacted entity 
 			VectorAdd (check->s.origin, move, check->s.origin);
+#if 1 //update by MH
+			check->s.angles[YAW] += amove[YAW];
+#endif
 			if (check->client)
-			{	// FIXME: doesn't rotate monsters?
+			{	
+#if 0 //update by MH				
+				// FIXME: doesn't rotate monsters?
 				check->client->ps.pmove.delta_angles[YAW] += amove[YAW];
+#endif
 				// JOSEPH 5-APR-99
 				if (pusher->touch)
 					pusher->touch(pusher, check, 0, 0);
 				// END JOSEPH
 			}
 
-			// figure movement due to the pusher's amove
-			VectorSubtract (check->s.origin, pusher->s.origin, org);
-			org2[0] = DotProduct (org, forward);
-			org2[1] = -DotProduct (org, right);
-			org2[2] = DotProduct (org, up);
-			VectorSubtract (org2, org, move2);
-			VectorAdd (check->s.origin, move2, check->s.origin);
-
+#if 1 //update by MH
 			// may have pushed them off an edge
 			if (check->groundentity != pusher)
 				check->groundentity = NULL;
 
-			block = SV_TestEntityPosition (check);
-			if (!block)
-			{	// pushed ok
-				gi.linkentity (check);
-				// impact?
-				continue;
+			if (!rotate)
+			{
+				if (SV_PushObstacle(pusher, check, move))
+				{	// pushed ok
+					for (p = pushed_p2; p < pushed_p; p++)
+						gi.linkentity(p->ent);
+					continue;
+				}
+
+				// give the damage to a random one of the obstacles (if multiple)
+				i = rand() % (pushed_p - pushed_p2);
+				check = pushed_p2[i].ent;
+			}
+			else
+#endif
+			{
+				// figure movement due to the pusher's amove
+				VectorSubtract(check->s.origin, pusher->s.origin, org);
+				org2[0] = DotProduct(org, forward);
+				org2[1] = -DotProduct(org, right);
+				org2[2] = DotProduct(org, up);
+				VectorSubtract(org2, org, move2);
+				VectorAdd(check->s.origin, move2, check->s.origin);
+
+				// may have pushed them off an edge
+#if 0
+				if (check->groundentity != pusher)
+					check->groundentity = NULL;
+				block = SV_TestEntityPosition(check);
+				if (!block)
+#else //update by MH
+				block = SV_TestEntityPosition(check);
+				if (!block || block == pusher)
+#endif				
+				{	// pushed ok
+					gi.linkentity(check);
+					// impact?
+					continue;
+				}
 			}
 
 			// if it is ok to leave in the old position, do it
 			// this is only relevent for riding entities, not pushed
 			// FIXME: this doesn't acount for rotation
+#if 1 //update by MH
+			for (p = pushed_p2; p < pushed_p; p++)
+			{
+				VectorCopy(p->origin, p->ent->s.origin);
+				VectorCopy(p->angles, p->ent->s.angles);
+				block = SV_TestEntityPosition(p->ent);
+				if (block)
+					break;
+			}
+			if (!block)
+			{
+				pushed_p = pushed_p2;
+				continue;
+			}
+#else
 			VectorSubtract (check->s.origin, move, check->s.origin);
 			block = SV_TestEntityPosition (check);
 			if (!block)
@@ -583,6 +684,7 @@ qboolean SV_Push (edict_t *pusher, vec3_t move, vec3_t amove)
 				pushed_p--;
 				continue;
 			}
+#endif
 		}
 		
 		// save off the obstacle so we can call the block function
@@ -650,7 +752,7 @@ void SV_Physics_Pusher (edict_t *ent)
 		}
 	}
 	if (pushed_p > &pushed[MAX_EDICTS])
-		gi.error (ERR_FATAL, "pushed_p > &pushed[MAX_EDICTS], memory corrupted");
+		gi.error ("pushed_p > &pushed[MAX_EDICTS], memory corrupted");
 
 	if (part)
 	{
@@ -660,6 +762,16 @@ void SV_Physics_Pusher (edict_t *ent)
 			if (mv->nextthink > 0)
 				mv->nextthink += FRAMETIME;
 		}
+
+#if 1 //update by MH
+		// gib dead players
+		if (obstacle->health <= 0 && (obstacle->client || (obstacle->classname && !strcmp(obstacle->classname, "bodyque"))))
+		{
+			obstacle->health -= 100;
+			obstacle->die(obstacle, part, part, 100, obstacle->s.origin, 0, 0);
+		}
+		else
+#endif
 
 		// if the pusher has a "blocked" function, call it
 		// otherwise, just stay in place until the obstacle is gone
@@ -777,7 +889,8 @@ void SV_Physics_Toss (edict_t *ent)
 
 // regular thinking
 	SV_RunThink (ent);
-	if (!ent->inuse) return; // got freed during think
+	if (!ent->inuse) // got freed during think
+		return;
 
 	// if not a team captain, so movement will be handled elsewhere
 	if ( ent->flags & FL_TEAMSLAVE)
@@ -861,6 +974,14 @@ void SV_Physics_Toss (edict_t *ent)
 
 	if (trace.fraction < 1)
 	{
+#if 1 //update by MH
+		// remove dropped items that touch sky/space
+		if ((ent->spawnflags & (DROPPED_ITEM|DROPPED_PLAYER_ITEM)) && trace.surface && (trace.surface->flags & SURF_SKY))
+		{
+			G_FreeEdict(ent);
+			return;
+		}
+#endif
 		// RAFAEL
 		if (ent->movetype == MOVETYPE_WALLBOUNCE)
 			backoff = 2.0;
@@ -889,6 +1010,10 @@ void SV_Physics_Toss (edict_t *ent)
 				ent->groundentity_linkcount = trace.ent->linkcount;
 				VectorCopy (vec3_origin, ent->velocity);
 				VectorCopy (vec3_origin, ent->avelocity);
+#if 1 //update by MH
+				if (ent->classname && !strcmp(ent->classname, "grenade"))
+					ent->s.angles[PITCH] = 0; // fall onto side
+#endif
 			}
 		}
 
@@ -934,6 +1059,10 @@ void SV_Physics_Toss (edict_t *ent)
 	else if (wasinwater && !isinwater)
 		gi.positioned_sound (ent->s.origin, g_edicts, CHAN_AUTO, gi.soundindex("misc/h2ohit1.wav"), 1, 1, 0);*/
 	// END JOSEPH
+#if 1 //update by MH
+	if (!wasinwater && isinwater)
+		gi.positioned_sound (old_origin, g_edicts, CHAN_AUTO /*| CHAN_PVS*/, gi.soundindex("actors/player/step water/watr_in.wav"), 0.5, ATTN_NORM, 0);
+#endif
 
 // move teamslaves
 	for (slave = ent->teamchain; slave; slave = slave->teamchain)

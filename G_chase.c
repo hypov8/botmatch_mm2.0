@@ -69,7 +69,7 @@ void UpdateChaseCam(edict_t *ent)
 			ent->client->ps.pmove.delta_angles[i] = ANGLE2SHORT(ent->client->v_angle[i] - ent->client->resp.cmd_angles[i]);
 	}
 	// eyecam chase mode...
-	else
+	else //chasemode == EYECAM_CHASE
 	{
 		ent->client->ps = targ->client->ps;
 
@@ -82,7 +82,8 @@ void UpdateChaseCam(edict_t *ent)
 		{
 			VectorCopy(targ->client->v_angle, angles);
 			AngleVectors (angles, forward, NULL, NULL);
-			if (forward[2] < 0) forward[2] = 0;
+			if (forward[2] < 0) 
+				forward[2] = 0;
 			VectorNormalize(forward);
 			VectorMA(ownerv, 45, forward, o);
 			trace = gi.trace(ownerv, mins, maxs, o, targ, MASK_SOLID);

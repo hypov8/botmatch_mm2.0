@@ -21,6 +21,27 @@ static int CheckClientRejoin(edict_t *ent);
 void think_new_first_raincloud_client (edict_t *self, edict_t *clent);
 void think_new_first_snowcloud_client (edict_t *self, edict_t *clent);
 
+#ifdef HYPODEBUG
+void SP_info_player_show(edict_t *self, int skin)//FREDZ
+{
+	self->solid = SOLID_NOT;
+	self->movetype = MOVETYPE_NONE;
+	VectorSet (self->mins, -16, -16, -24);
+	VectorSet (self->maxs, 16, 16, 48);
+
+	self->s.skinnum = skin;
+	self->model = "models/bot/spawn.md2";
+	self->s.modelindex = gi.modelindex(self->model);
+	self->s.scale = 0;
+	self->s.renderfx2 = RF2_NOSHADOW;
+	self->s.renderfx2 |= RF2_SURF_ALPHA;
+	self->s.renderfx = RF_FULLBRIGHT; // || RF_TRANSLUCENT;
+	gi.linkentity (self);
+}
+#endif
+
+
+
 static void playerskin(int playernum, char *s)
 {
 	// only update player's skin config if it has changed (saves a bit of bandwidth)
@@ -48,6 +69,10 @@ The normal starting point for a level.
 */
 void SP_info_player_start(edict_t *self)
 {
+#ifdef HYPODEBUG
+	SP_info_player_show(self, 0);
+#endif
+
 }
 
 /*QUAKED info_player_deathmatch (1 0 1) (-16 -16 -24) (16 16 48)
@@ -57,6 +82,9 @@ potential spawning position for deathmatch games
 */
 void SP_info_player_deathmatch(edict_t *self)
 {
+#ifdef HYPODEBUG
+	SP_info_player_show(self, self->style);
+#endif
 }
 
 /*QUAKED info_player_coop (1 0 1) (-16 -16 -24) (16 16 48)
@@ -137,7 +165,7 @@ void ClientObituary (edict_t *self, edict_t *inflictor, edict_t *attacker)
 			break;
 // ACEBOT_ADD
 			case MOD_BOT_SUICIDE: //added hypov8 console write bot death
-				message = "bot stuck, suicides";
+				message = "bot stuck, respawning";
 				break;
 // ACEBOT_END
 		case MOD_FALLING:
@@ -856,7 +884,7 @@ PlayersRangeFromSpot
 Returns the distance to the nearest player from the given spot
 ================
 */
-float	PlayersRangeFromSpot (edict_t *spot)
+float	PlayersRangeFromSpot (edict_t *spot, int team)
 {
 	edict_t	*player;
 	float	bestplayerdistance;
@@ -882,6 +910,10 @@ float	PlayersRangeFromSpot (edict_t *spot)
 
 		if (playerdistance <= 32) // at least partially occupied
 			return 0;
+
+		// reduce the chances of this spot if an enemy is in sight of it
+		if ((!team || player->client->pers.team != team) && gi.inPVS(spot->s.origin, player->s.origin))
+			playerdistance *= 0.5;
 
 		if (playerdistance < bestplayerdistance)
 			bestplayerdistance = playerdistance;
@@ -914,7 +946,7 @@ edict_t *SelectRandomDeathmatchSpawnPoint (edict_t *ent)
 		count++;
 		if (ent->client->pers.spectator != SPECTATING)
 		{
-			range = PlayersRangeFromSpot(spot);
+			range = PlayersRangeFromSpot(spot, ent->client->pers.team);
 			if (range < range1)
 			{
 				range2 = range1;
@@ -950,7 +982,7 @@ edict_t *SelectRandomDeathmatchSpawnPoint (edict_t *ent)
 	do
 	{
 		spot = G_Find (spot, FOFS(classname), "info_player_deathmatch");
-		if (spot == spot1 || spot == spot2 || (count0 > 2 && !PlayersRangeFromSpot(spot)))
+		if (spot == spot1 || spot == spot2 || (count0 > 2 && !PlayersRangeFromSpot(spot, ent->client->pers.team)))
 			selection++;
 	}
 	while (selection--);
@@ -994,10 +1026,10 @@ spotagain:
 		}
 		// teamplay, done.
 
-		bestplayerdistance = PlayersRangeFromSpot (spot);
+		bestplayerdistance = PlayersRangeFromSpot (spot, ent->client->pers.team);
 
-		if ((0.8 * bestplayerdistance) > bestdistance
-			|| (bestplayerdistance >= (0.8 * bestdistance) && !(rand() & 3)))
+		if ((0.8f * bestplayerdistance) > bestdistance
+			|| (bestplayerdistance >= (0.8f * bestdistance) && !(rand() & 3)))
 		{
 			bestspot = spot;
 			bestdistance = bestplayerdistance;
@@ -1119,6 +1151,8 @@ void body_die (edict_t *self, edict_t *inflictor, edict_t *attacker, int damage,
 
 		// done with this body
 		self->solid = SOLID_NOT;
+		//gi.unlinkentity (self);
+		//self->movetype = MOVETYPE_NONE;
 		self->svflags |= SVF_NOCLIENT;
 		self->nextthink = 0;
 	}
@@ -1169,18 +1203,20 @@ void Body_Animate( edict_t *ent )
 	}
 
 	// sink into ground
-	if ((ent->timestamp < (level.time - 5)) && (level.framenum & 1))
+	if ((ent->timestamp < (level.time - 5)))
 	{
-		ent->s.origin[2] -= 0.5;
-		ent->s.renderfx2 |= RF2_NOSHADOW;
-
 		if (ent->timestamp < (level.time - 12))
 		{
 			// done with this body
 			ent->solid = SOLID_NOT;
+			//gi.unlinkentity (ent);
+			//ent->movetype = MOVETYPE_NONE;
 			ent->svflags |= SVF_NOCLIENT;
 			return;
 		}
+		ent->s.origin[2] -= 0.25;
+		ent->s.renderfx2 |= RF2_NOSHADOW;
+		ent->svflags |= SVF_MONSTER; // don't block doors
 	}
 
 	ent->nextthink = level.time + 0.1;
@@ -1430,8 +1466,9 @@ void PutClientInServer (edict_t *ent)
 
 // ACEBOT_ADD
 	ent->acebot.PM_Jumping = 0;
-	ent->acebot.pm_last_node = INVALID;
+	ent->acebot.pm_last_node = INVALID_BOTNODE ;
 	ent->acebot.pm_jumpPadMove = false;
+	ent->acebot.botEntityID = ITEMLIST_PLAYER;
 // ACEBOT_END
 
 	if (ent->solid)
@@ -1530,7 +1567,7 @@ void PutClientInServer (edict_t *ent)
 // ACEBOT_ADD
 	if (ent->acebot.is_bot)
 		ACESP_Respawn(ent);
-	VectorCopy( ent->s.origin,ent->acebot.oldOrigin);
+	VectorCopy(ent->s.origin, ent->acebot.oldOrigin);
 // ACEBOT_END 
 
 // bikestuff
@@ -1723,6 +1760,7 @@ ent->bikestate = 0;
 
 	if (level.intermissiontime)
 		MoveClientToIntermission (ent);
+
 }
 
 /*
@@ -1766,12 +1804,14 @@ void ClientBeginDeathmatch (edict_t *ent)
 
 // ACEBOT_ADD
 		if (level.modeset == MATCH || level.modeset == PUBLIC
-		|| level.modeset == MATCHSPAWN || level.modeset == PUBLICSPAWN) //free???
+			|| level.modeset == MATCHSPAWN || level.modeset == PUBLICSPAWN) //free???
 		{
-			if(teamplay->value == 0)
+			if (teamplay->value == 0)
+			{
 				if (ent->inuse && ent->client->pers.spectator != SPECTATING)
-					ACEIT_PlayerAdded(ent); //only add to bot list if player can enter game
-		}									//also called in match begin
+					ACESP_PlayerAdded(ent); //only add to bot list if player can enter game
+			}		                        //also called in match begin
+		}
 // ACEBOT_END
 
 		// locate ent at a spawn point
@@ -1880,7 +1920,6 @@ void ClientBegin (edict_t *ent)
 		ClientBeginDeathmatch (ent);
 		// make sure all view stuff is valid
 		ClientEndServerFrame (ent);
-		return;
 	}
 }
 
@@ -2066,7 +2105,7 @@ void ClientUserinfoChanged (edict_t *ent, char *userinfo)
 			};
 
 		// make sure they are using one of the standard models
-		valid = false;
+		valid = false; 
 		i = 0;
 		strcpy( tempstr, s );
 		skin = strrchr( tempstr, '/' );
@@ -2315,7 +2354,7 @@ qboolean ClientConnect (edict_t *ent, char *userinfo)
 			gi.dprintf("%s (%s) connected\n", ent->client->pers.netname, ent->client->pers.ip);
 
 		//print in clients console
-		for_each_player_not_bot(doot, j)// ACEBOT_ADD
+		for_each_player(doot, j)
 		{
 			if ((doot->client->pers.admin == ADMIN) || doot->client->pers.rconx[0])
 			{
@@ -2451,7 +2490,7 @@ skiplist:
 		|| level.modeset == MATCHSPAWN || level.modeset == PUBLICSPAWN)
 		{
 			if (ent->client->pers.spectator != SPECTATING)
-			ACEIT_PlayerRemoved(ent);
+				ACESP_PlayerRemoved(ent);
 		}
 		if (ent->acebot.is_bot) //fix for "bot checked out"
 		{
@@ -2577,12 +2616,10 @@ void ClientThink (edict_t *ent, usercmd_t *ucmd)
 		if (ucmd->upmove && 5 < (level.framenum - ent->client->chase_frame))
 		{
 			ent->client->chase_frame = level.framenum;
-			if (ent->client->chasemode == LOCKED_CHASE)
-				ent->client->chasemode = FREE_CHASE;
-			else if(ent->client->chasemode == FREE_CHASE)
-				ent->client->chasemode = EYECAM_CHASE;
-			else
-				ent->client->chasemode = LOCKED_CHASE;
+			ent->client->chasemode++;
+			if (ent->client->chasemode > EYECAM_CHASE)
+				ent->client->chasemode = LOCKED_CHASE;;
+
 			if (ent->client->prechase_ps.fov)
 			{
 				if (ent->client->chasemode == FREE_CHASE) //hypov8 todo: check this
@@ -2600,7 +2637,8 @@ void ClientThink (edict_t *ent, usercmd_t *ucmd)
 		}
 		else
 		{
-			if (ent->client->chasemode != FREE_CHASE) return;
+			if (ent->client->chasemode != FREE_CHASE) 
+				return;
 			goto chasing;
 		}
 	}
@@ -2723,9 +2761,15 @@ chasing:
 
 	pm.cmd = *ucmd;
 
+	//mm2.1
+	//disable player movement while in air
+	if (client->trig_noMove && pm.s.pm_type < PM_SPECTATOR)
+		pm.cmd.forwardmove = pm.cmd.sidemove = pm.cmd.upmove = 0;
+
 	pm.trace = PM_trace;	// adds default parms
 
 	pm.pointcontents = gi.pointcontents;
+
 
 	// perform a pmove
 	gi.Pmove (&pm);
@@ -2979,21 +3023,12 @@ chasing:
 
 			// avoid
 			pm.groundentity->cast_info.avoid( pm.groundentity, ent, false );
-
 		}
+		//mm2.1
+		client->trig_noMove = false;
 	}
 
-#if 0 //MH
-	if (ent->deadflag)
-	{
-		client->ps.viewangles[ROLL] = 40;
-		client->ps.viewangles[PITCH] = -15;
-		client->ps.viewangles[YAW] = client->killer_yaw;
-	}
-	else
-#else
 	if (!ent->deadflag)
-#endif
 	{
 		VectorCopy (pm.viewangles, client->v_angle);
 		VectorCopy (pm.viewangles, client->ps.viewangles);
@@ -3135,6 +3170,8 @@ void ClientBeginServerFrame (edict_t *ent)
 		{
 			safe_bprintf(PRINT_HIGH, client->resp.kickmess, client->pers.netname);
 			gi.AddCommandString(va("kick %i\n", (int)(ent - g_edicts - 1)));
+			if (!kpded2)
+				gi.AddCommandString("disconnect\n");
 		}
 		return;
 	}
@@ -3151,7 +3188,7 @@ void ClientBeginServerFrame (edict_t *ent)
 // ACEBOT_END
 	else
 	{
-#if HYPODEBUG
+#ifdef HYPODEBUG
 		client->pers.lastpacket = curtime;
 		client->pers.idle = curtime;
 #endif

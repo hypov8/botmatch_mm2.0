@@ -61,10 +61,10 @@
 #include "../g_local.h" //DIR_SLASH
 #include "acebot.h"
 
-int	num_players;
+//int	num_players;
 int num_items;
-int nodeFileComplet =0;
-int num_bots;
+int nodeFileComplet = 0;
+//int num_bots;
 
 
 item_table_t item_table[MAX_EDICTS];
@@ -75,7 +75,7 @@ item_table_t item_table[MAX_EDICTS];
 qboolean ACEIT_CheckIfItemExists(edict_t *self)
 {
 	int i;
-	if (self->acebot.node_goal == INVALID)
+	if (self->acebot.node_goal == INVALID_BOTNODE)
 		return true;
 	if (nodes[self->acebot.node_goal].type != BOTNODE_ITEM)
 		return true;
@@ -96,106 +96,66 @@ qboolean ACEIT_CheckIfItemExists(edict_t *self)
 
 
 ///////////////////////////////////////////////////////////////////////
-// Player added
-// Count players/bots and remove if to many
-///////////////////////////////////////////////////////////////////////
-void ACEIT_PlayerAdded(edict_t *ent)
-{
-	if (!ent->acebot.is_bot && level.bots_spawned && sv_bot_max_players->value)
-	{	
-		edict_t	*bot;
-		int i;
-
-		int total = num_bots + num_players+1; //+1 for new player(g_runframe not called yet)
-		if (total > (int)sv_bot_max_players->value)
-		{
-			for (i = 1; i <= (int) maxclients->value; i++)
-			{
-				bot = g_edicts + i;
-
-				//valid and ingame?
-				if (!bot->inuse
-					|| !bot->solid
-					|| !bot->client	
-					|| !bot->acebot.is_bot
-					|| !bot->client->pers.spectator == PLAYING
-					|| !bot->movetype == MOVETYPE_WALK)
-					continue;
-
-				//delete last added bot
-				ACESP_RemoveBot(bot->client->pers.netname, true);
-				level.botsRemoved++;
-				return;
-			}
-		}
-	}
-}
-
-///////////////////////////////////////////////////////////////////////
-// Player emoved
-// Re'add a bot if we are below limit
-///////////////////////////////////////////////////////////////////////
-void ACEIT_PlayerRemoved(edict_t *ent)
-{
-	if (!ent->acebot.is_bot && level.bots_spawned && sv_bot_max_players->value && level.botsRemoved)
-	{
-		int count = num_bots + num_players-1;
-
-		if (count < (int)sv_bot_max_players->value && num_bots < sv_bot_max->value)
-		{
-			num_players--; // add b4 g_runframe had a chance to update
-			ACESP_SpawnBot_Random('\0', "\0", "\0", NULL);
-			level.botsRemoved--;
-		}
-	}
-}
-
-///////////////////////////////////////////////////////////////////////
 // Can we get there?
 ///////////////////////////////////////////////////////////////////////
-qboolean ACEIT_IsReachable(edict_t *self, vec3_t goal)
+qboolean ACEIT_IsItemReachable(edict_t *self, edict_t *item, botItemID_t botItemID)
 {
 	trace_t trace;
-	vec3_t goal_move_up, player_move_up;
+	vec3_t itemOrigin, player_move_up;
 	vec_t jump_height;
 	vec3_t minx, maxx;
 
 	//hypo todo: check/cleanup. SRG. do we need on crouch?
 
-	VectorCopy(goal, goal_move_up);
-	goal_move_up[2] += BOTNODE_SHIFT+2;//hypov8 move item origin to match player. "items" are 15 units.
-	
-	jump_height = goal_move_up[2] - self->s.origin[2];
-	if (jump_height > 60||jump_height< -16.0f)
+	VectorCopy(item->s.origin, itemOrigin);
+
+	//special. trig push dont have origin
+	if (botItemID == ITEMLIST_TRIG_PUSH )//"trigger_push"
+	{
+		vec3_t v1, v2;
+		VectorCopy(item->maxs, v1);
+		VectorCopy(item->mins, v2);
+		itemOrigin[0] = (v1[0] - v2[0]) / 2 + v2[0];
+		itemOrigin[1] = (v1[1] - v2[1]) / 2 + v2[1];
+		itemOrigin[2] = (v1[2] - v2[2]) / 2 + v2[2];
+	}
+	else
+	{
+		float minz = item->mins[2] - self->mins[2];
+		itemOrigin[2] += minz; // BOTNODE_SHIFT + 2;//hypov8 move item origin to match player. "items" are 15 units.
+	}
+
+	jump_height = itemOrigin[2] - self->s.origin[2];
+	if (jump_height > 60 || jump_height < -16.0f)
 		return false;
 
-	VectorCopy(self->mins,minx);
+	VectorCopy(self->mins, minx);
 	VectorCopy(self->maxs, maxx);
 	minx[2] += 18;// Stepsize/rough terain. hypov8 note: can get caught trying to goto crouch spots!!!
 	minx[0] = minx[1] = -15;//stop it catching on walls
 	maxx[0] = maxx[1] = 15;
 	
 
-	trace = gi.trace(self->s.origin, minx, maxx, goal_move_up, self, MASK_BOT_SOLID_FENCE);
+	trace = gi.trace(self->s.origin, minx, maxx, itemOrigin, self, MASK_BOT_SOLID_FENCE);
 	
 	// Yes we can see it
 	if (trace.fraction == 1.0)
 		return true;
 	else
 	{
-		float dist = VectorDistanceFlat(goal_move_up, self->s.origin);
+		float dist = VectorDistanceFlat(itemOrigin, self->s.origin);
 
 		//hypov8 also check ledges for items
 		if (dist <128) //jump?
 		{
 			//match player height to entity
 			VectorCopy(self->s.origin, player_move_up);
-			player_move_up[2] = goal_move_up[2];
+			player_move_up[2] = itemOrigin[2];
 
 			//move player bbox back down
 			minx[2] -= 18;
 			//hypo can we jump up?
-			trace = gi.trace(player_move_up, minx, maxx, goal_move_up, self, MASK_BOT_SOLID_FENCE); 
+			trace = gi.trace(player_move_up, minx, maxx, itemOrigin, self, MASK_BOT_SOLID_FENCE); 
 
 			if (trace.allsolid == 0 && trace.startsolid == 0 && trace.fraction == 1.0)
 			{
@@ -234,31 +194,29 @@ qboolean ACEIT_IsVisible(edict_t *self, vec3_t goal)
 
 static int ACEIT_ClipNameIndex(gitem_t *item)
 {
-
-	if (!strcmp(item->pickup_name, "Pipe"))
+	int index = ITEM_INDEX(item);
+	if (!index)
 		return CLIP_NONE;
-	else if (!strcmp(item->pickup_name, "Crowbar"))
-		return CLIP_NONE;
-	else if (!strcmp(item->pickup_name, "Pistol"))
-		return CLIP_PISTOL;
-	else if (!strcmp(item->pickup_name, "SPistol"))
-		return CLIP_PISTOL;
-	else if (!strcmp(item->pickup_name, "Shotgun"))
-		return CLIP_SHOTGUN;
-	else if (!strcmp(item->pickup_name, "Tommygun"))
-		return CLIP_TOMMYGUN;
-	else if (!strcmp(item->pickup_name, "FlameThrower"))
-		return CLIP_FLAMEGUN;
-	else if (!strcmp(item->pickup_name, "Bazooka"))
-		return CLIP_ROCKETS;
-	else if (!strcmp(item->pickup_name, "Grenade Launcher"))
-		return CLIP_GRENADES;
-	// JOSEPH 16-APR-99
-	else if (!strcmp(item->pickup_name, "Heavy machinegun"))
-		return CLIP_SLUGS;
-	// END JOSEPH
 
-	return (0);
+	index = itemToAce[index];
+
+	switch (index)
+	{
+		case ITEMLIST_BLACKJACK:
+		case ITEMLIST_CROWBAR:          return CLIP_NONE;
+
+		case ITEMLIST_PISTOL:
+		case ITEMLIST_SPISTOL:         return CLIP_PISTOL;
+
+		case ITEMLIST_SHOTGUN:         return CLIP_SHOTGUN;
+		case ITEMLIST_TOMMYGUN:        return CLIP_TOMMYGUN;
+		case ITEMLIST_HEAVYMACHINEGUN: return CLIP_SLUGS;
+		case ITEMLIST_GRENADELAUNCHER: return CLIP_GRENADES;
+		case ITEMLIST_BAZOOKA:         return CLIP_ROCKETS;
+		case ITEMLIST_FLAMETHROWER:    return CLIP_FLAMEGUN;
+	}
+
+	return CLIP_NONE;
 }
 
 
@@ -301,59 +259,41 @@ qboolean ACEIT_ChangeWeapon (edict_t *ent, gitem_t *item)
 
 
 //add hypov8
-qboolean ACEIT_Needs_Armor(edict_t *bot, char * itemName)
+qboolean ACEIT_Needs_Armor(edict_t *bot, int itemIndex)// char * itemName)
 {
-	if (strcmp(itemName, "item_armor_helmet") == 0)
+
+	switch (itemIndex)
 	{
-		gitem_t *itemh = FindItem("Helmet Armor");
-		gitem_t *itemhh = FindItem("Helmet Armor Heavy");
+		//light
+		case ITEMLIST_ARMORHELMET:
+		{
+			if ((bot->client->pers.inventory[aceID_toItemID[ITEMLIST_ARMORHELMET]] > 80) ||
+				(bot->client->pers.inventory[aceID_toItemID[ITEMLIST_ARMORHELMETHEAVY]] > 50))
+				return false;
+		}break;
+		case ITEMLIST_ARMORJACKET:
+		{
+			if ((bot->client->pers.inventory[aceID_toItemID[ITEMLIST_ARMORJACKET]] > 80) ||
+				(bot->client->pers.inventory[aceID_toItemID[ITEMLIST_ARMORJACKETHEAVY]] > 50))
+				return false;
+		}break;
+		case ITEMLIST_ARMORLEGS:
+		{
+			if ((bot->client->pers.inventory[aceID_toItemID[ITEMLIST_ARMORLEGS]] > 80) ||
+				(bot->client->pers.inventory[aceID_toItemID[ITEMLIST_ARMORLEGSHEAVY]] > 50))
+				return false;
+		}break;
 
-		if ((bot->client->pers.inventory[ITEM_INDEX(itemh)] > 80) ||
-			(bot->client->pers.inventory[ITEM_INDEX(itemhh)] > 50))
-			return false;
-
+		//heavy
+		case ITEMLIST_ARMORHELMETHEAVY:
+		case ITEMLIST_ARMORJACKETHEAVY:
+		case ITEMLIST_ARMORLEGSHEAVY:
+		{
+			if (bot->client->pers.inventory[aceID_toItemID[itemIndex]] > 50)
+				return false;
+		}break;
 	}
-	else if (strcmp(itemName, "item_armor_jacket") == 0)
-	{
-		gitem_t *itemj = FindItem("Jacket Armor");
-		gitem_t *itemjh = FindItem("Jacket Armor Heavy");
 
-		if ((bot->client->pers.inventory[ITEM_INDEX(itemj)] > 80) ||
-			(bot->client->pers.inventory[ITEM_INDEX(itemjh)] > 50))
-			return false;
-	}
-	else if (strcmp(itemName, "item_armor_legs") == 0)
-	{
-		gitem_t *iteml = FindItem("Legs Armor");
-		gitem_t *itemlh = FindItem("Legs Armor Heavy");
-
-		if ((bot->client->pers.inventory[ITEM_INDEX(iteml)] > 80) ||
-			(bot->client->pers.inventory[ITEM_INDEX(itemlh)] >50))
-			return false;
-
-	}
-	else if (strcmp(itemName, "item_armor_helmet_heavy") == 0)
-	{
-		gitem_t *itemhh = FindItem("Helmet Armor Heavy");
-
-		if (bot->client->pers.inventory[ITEM_INDEX(itemhh)] > 50)
-			return false;
-
-	}
-	else if (strcmp(itemName, "item_armor_jacket_heavy") == 0)
-	{
-		gitem_t *itemjh = FindItem("Jacket Armor Heavy");
-
-		if (bot->client->pers.inventory[ITEM_INDEX(itemjh)] > 50)
-			return false;
-	}
-	else if (strcmp(itemName, "item_armor_legs_heavy") == 0)
-	{
-		gitem_t *itemlh = FindItem("Legs Armor Heavy");
-
-		if (bot->client->pers.inventory[ITEM_INDEX(itemlh)] > 50)
-			return false;
-	}
 	return true;
 }
 
@@ -365,24 +305,25 @@ qboolean ACEIT_Needs_Armor(edict_t *bot, char * itemName)
 // Any other logic that needs to be added for custom decision making
 // can be added here. For now it is very simple.
 ///////////////////////////////////////////////////////////////////////
-float ACEIT_ItemNeed(edict_t *self, int item, float timestamp, int spawnflags)
+float ACEIT_ItemNeed(edict_t *self, int aceItemID, float timestamp, int spawnflags)
 {
 	//weapon search multiplyer. stop bot using pistol to much
 	int nedWepMulti = (self->acebot.num_weps <= 4) ? 2.0 : 1.0;
 
 	// Make sure item is at least close to being valid
-	if(item < 0 || item > 100)
+		// Make sure item is at least close to being valid
+	if (aceItemID < ITEMLIST_NULL || aceItemID > ITEMLIST_END)
 		return 0.0;
 
 
 	//hypov8 make bot ignore all items if they have cash
-	if (teamplay->value == 1)
+	if ((int)teamplay->value == 1)
 	{
 		if ((self->client->pers.currentcash >= MAX_CASH_PLAYER || self->client->pers.bagcash >= 100))
 		{
-			if (item != ITEMLIST_SAFEBAG1 && self->client->pers.team == TEAM_1)
+			if (aceItemID != ITEMLIST_SAFEBAG1 && self->client->pers.team == TEAM_1)
 				return 0.0;
-			if (item != ITEMLIST_SAFEBAG2 && self->client->pers.team == TEAM_2)
+			if (aceItemID != ITEMLIST_SAFEBAG2 && self->client->pers.team == TEAM_2)
 				return 0.0;
 		}
 	}
@@ -390,7 +331,7 @@ float ACEIT_ItemNeed(edict_t *self, int item, float timestamp, int spawnflags)
 // BEGIN HITMEN
 	if (sv_hitmen->value /*enable_hitmen*/)
 	{	//skip items that are auto asigned
-		switch (item)
+		switch (aceItemID)
 		{
 			//weapons
 			case ITEMLIST_PISTOL:
@@ -420,68 +361,67 @@ float ACEIT_ItemNeed(edict_t *self, int item, float timestamp, int spawnflags)
 	//hypov8 calculate if we need the ammo, then the gun
 	if (spawnflags & (DROPPED_ITEM | DROPPED_PLAYER_ITEM))
 	{
-		switch (item)
+		//todo: if wep... first
+		switch (aceItemID)
 		{
 			// Weapons that are droped. when player dies..
-		case ITEMLIST_PISTOL:
-		case ITEMLIST_SPISTOL:
-		case ITEMLIST_TOMMYGUN:if (self->client->pers.inventory[ITEM_INDEX(FindItem("Bullets"))] < self->client->pers.max_bullets) return 0.3*nedWepMulti; break;
-		case ITEMLIST_SHOTGUN:if (self->client->pers.inventory[ITEM_INDEX(FindItem("Shells"))] < self->client->pers.max_shells) return 0.4*nedWepMulti; break;
-		case ITEMLIST_GRENADELAUNCHER:if (self->client->pers.inventory[ITEM_INDEX(FindItem("Grenades"))] < self->client->pers.max_grenades) return 0.3*nedWepMulti; break;
-		case ITEMLIST_FLAMETHROWER:	if (self->client->pers.inventory[ITEM_INDEX(FindItem("Gas"))] < self->client->pers.max_cells) return 0.6*nedWepMulti; break;
-		case ITEMLIST_BAZOOKA:if (self->client->pers.inventory[ITEM_INDEX(FindItem("Rockets"))] < self->client->pers.max_rockets)	return 1.5*nedWepMulti;	break;
-		case ITEMLIST_HEAVYMACHINEGUN:if (self->client->pers.inventory[ITEM_INDEX(FindItem("308cal"))] < self->client->pers.max_slugs) return 1.5*nedWepMulti; break;
+		case ITEMLIST_PISTOL:  //"Bullets"
+		case ITEMLIST_SPISTOL: //"Bullets"
+		case ITEMLIST_TOMMYGUN:        if (self->client->pers.inventory[aceID_toItemID[ITEMLIST_BULLETS]]   < self->client->pers.max_bullets)  return 0.3*nedWepMulti; break;
+		case ITEMLIST_SHOTGUN:         if (self->client->pers.inventory[aceID_toItemID[ITEMLIST_SHELLS]]    < self->client->pers.max_shells)   return 0.4*nedWepMulti; break;
+		case ITEMLIST_GRENADELAUNCHER: if (self->client->pers.inventory[aceID_toItemID[ITEMLIST_GRENADES]]  < self->client->pers.max_grenades) return 0.3*nedWepMulti; break;
+		case ITEMLIST_FLAMETHROWER:    if (self->client->pers.inventory[aceID_toItemID[ITEMLIST_FLAMETANK]] < self->client->pers.max_cells)    return 0.6*nedWepMulti; break;
+		case ITEMLIST_BAZOOKA:         if (self->client->pers.inventory[aceID_toItemID[ITEMLIST_ROCKETS]]   < self->client->pers.max_rockets)  return 1.5*nedWepMulti; break;
+		case ITEMLIST_HEAVYMACHINEGUN: if (self->client->pers.inventory[aceID_toItemID[ITEMLIST_AMMO308]]   < self->client->pers.max_slugs)    return 1.5*nedWepMulti; break;
 		}
 	}
 
 
-
-	switch (item)
+	switch (aceItemID)
 	{
 		// Health
 		case ITEMLIST_HEALTH_SMALL:
 		case ITEMLIST_HEALTH_LARGE:
-		case ITEMLIST_ADRENALINE: if (self->health < 100) return 4.0 - (float)self->health / 100.0f; // worse off, higher priority
-			break;
+		case ITEMLIST_ADRENALINE: if (self->health < 100) return 4.0 - (float)self->health / 100.0f;break; // worse off, higher priority
+			
 		// Cash
-		case ITEMLIST_CASHROLL:
-		case ITEMLIST_CASHBAGLARGE:				//hypov8 let cash fall for 5 sec first
-		case ITEMLIST_CASHBAGSMALL:	if (/*timestamp &&*/ timestamp <= level.time + 55) return 4.0;break;
+		//case ITEMLIST_CASHROLL:
+		//case ITEMLIST_CASHBAGLARGE: //hypov8 let cash fall for 5 sec first
+		//case ITEMLIST_CASHBAGSMALL: if (/*timestamp &&*/ timestamp <= level.time + 55) return 4.0;break;
 
 		// Weapons
-		case ITEMLIST_CROWBAR: 	if (!self->client->pers.inventory[ITEM_INDEX(FindItemByClassname("weapon_crowbar"))]) return 0.1; break;
-		case ITEMLIST_PISTOL:	if (!self->client->pers.inventory[ITEM_INDEX(FindItemByClassname("weapon_pistol"))]) return 0.1*nedWepMulti; break;
-		case ITEMLIST_SPISTOL:	if (!self->client->pers.inventory[ITEM_INDEX(FindItemByClassname("weapon_spistol"))]) return 0.1*nedWepMulti; break;
-		case ITEMLIST_SHOTGUN:	if (!self->client->pers.inventory[ITEM_INDEX(FindItemByClassname("weapon_shotgun"))]) return 2.8*nedWepMulti; break;
-		case ITEMLIST_TOMMYGUN:	if (!self->client->pers.inventory[ITEM_INDEX(FindItemByClassname("weapon_tommygun"))]) return 2.8*nedWepMulti; break;
-		case ITEMLIST_GRENADELAUNCHER:	if (!self->client->pers.inventory[ITEM_INDEX(FindItemByClassname("weapon_grenadelauncher"))]) return 2.8*nedWepMulti; break;
-		case ITEMLIST_FLAMETHROWER:	if (!self->client->pers.inventory[ITEM_INDEX(FindItemByClassname("weapon_flamethrower"))]) return 2.8*nedWepMulti; break;
-
-		case ITEMLIST_BAZOOKA: if (!self->client->pers.inventory[ITEM_INDEX(FindItemByClassname("weapon_bazooka"))]) return 3.0*nedWepMulti; break;
-		case ITEMLIST_HEAVYMACHINEGUN: if (!self->client->pers.inventory[ITEM_INDEX(FindItemByClassname("weapon_heavymachinegun"))]) return 3.0*nedWepMulti; break;
+		case ITEMLIST_CROWBAR:         if (!self->client->pers.inventory[aceID_toItemID[ITEMLIST_CROWBAR]])         return 0.1;             break;
+		case ITEMLIST_PISTOL:          if (!self->client->pers.inventory[aceID_toItemID[ITEMLIST_PISTOL]])          return 0.1*nedWepMulti; break;
+		case ITEMLIST_SPISTOL:         if (!self->client->pers.inventory[aceID_toItemID[ITEMLIST_SPISTOL]])         return 0.1*nedWepMulti; break;
+		case ITEMLIST_SHOTGUN:         if (!self->client->pers.inventory[aceID_toItemID[ITEMLIST_SHOTGUN]])         return 2.8*nedWepMulti; break;
+		case ITEMLIST_TOMMYGUN:        if (!self->client->pers.inventory[aceID_toItemID[ITEMLIST_TOMMYGUN]])        return 2.8*nedWepMulti; break;
+		case ITEMLIST_GRENADELAUNCHER: if (!self->client->pers.inventory[aceID_toItemID[ITEMLIST_GRENADELAUNCHER]]) return 2.8*nedWepMulti; break;
+		case ITEMLIST_FLAMETHROWER:    if (!self->client->pers.inventory[aceID_toItemID[ITEMLIST_FLAMETHROWER]])    return 2.8*nedWepMulti; break;
+		case ITEMLIST_BAZOOKA:         if (!self->client->pers.inventory[aceID_toItemID[ITEMLIST_BAZOOKA]])         return 3.0*nedWepMulti; break;
+		case ITEMLIST_HEAVYMACHINEGUN: if (!self->client->pers.inventory[aceID_toItemID[ITEMLIST_HEAVYMACHINEGUN]]) return 3.0*nedWepMulti; break;
 
 		// Ammo
-		case ITEMLIST_GRENADES: if (self->client->pers.inventory[ITEM_INDEX(FindItem("Grenades"))] < self->client->pers.max_grenades) return 0.3; break;
-		case ITEMLIST_SHELLS: if (self->client->pers.inventory[ITEM_INDEX(FindItem("Shells"))] < self->client->pers.max_shells) return 0.4; break;
-		case ITEMLIST_BULLETS: if (self->client->pers.inventory[ITEM_INDEX(FindItem("Bullets"))] < self->client->pers.max_bullets) return 0.3; break;
-		case ITEMLIST_ROCKETS: if (self->client->pers.inventory[ITEM_INDEX(FindItem("Rockets"))] < self->client->pers.max_rockets)	return 1.5;	break;
-		case ITEMLIST_AMMO308: if (self->client->pers.inventory[ITEM_INDEX(FindItem("308cal"))] < self->client->pers.max_slugs) return 1.5; break;
-		case ITEMLIST_CYLINDER:	if (self->client->pers.inventory[ITEM_INDEX(FindItem("Bullets"))] < self->client->pers.max_bullets) return 1.4; break;
-		case ITEMLIST_FLAMETANK: if (self->client->pers.inventory[ITEM_INDEX(FindItem("Gas"))] < self->client->pers.max_cells) return 0.6; break;
+		case ITEMLIST_GRENADES:  if (self->client->pers.inventory[aceID_toItemID[ITEMLIST_GRENADES]]  < self->client->pers.max_grenades) return 0.3; break;
+		case ITEMLIST_SHELLS:    if (self->client->pers.inventory[aceID_toItemID[ITEMLIST_SHELLS]]    < self->client->pers.max_shells)   return 0.4; break;
+		case ITEMLIST_BULLETS:   if (self->client->pers.inventory[aceID_toItemID[ITEMLIST_BULLETS]]   < self->client->pers.max_bullets)  return 0.3; break;
+		case ITEMLIST_ROCKETS:   if (self->client->pers.inventory[aceID_toItemID[ITEMLIST_ROCKETS]]   < self->client->pers.max_rockets)  return 1.5; break;
+		case ITEMLIST_AMMO308:   if (self->client->pers.inventory[aceID_toItemID[ITEMLIST_AMMO308]]   < self->client->pers.max_slugs)    return 1.5; break;
+		case ITEMLIST_CYLINDER:  if (self->client->pers.inventory[aceID_toItemID[ITEMLIST_BULLETS]]   < self->client->pers.max_bullets)  return 1.4; break;
+		case ITEMLIST_FLAMETANK: if (self->client->pers.inventory[aceID_toItemID[ITEMLIST_FLAMETANK]] < self->client->pers.max_cells)    return 0.6; break;
 
-		// Armor
-		case ITEMLIST_ARMORHELMET:			if (ACEIT_Needs_Armor(self, "item_armor_helmet"))			return  0.4; break;
-		case ITEMLIST_ARMORJACKET:			if (ACEIT_Needs_Armor(self, "item_armor_jacket"))			return 0.4;	break;
-		case ITEMLIST_ARMORLEGS:			if (ACEIT_Needs_Armor(self, "item_armor_legs"))				return 0.4;	break;
-
-		case ITEMLIST_ARMORHELMETHEAVY:		if (ACEIT_Needs_Armor(self, "item_armor_helmet_heavy"))		return 0.8;	break;
-		case ITEMLIST_ARMORJACKETHEAVY:		if (ACEIT_Needs_Armor(self, "item_armor_jacket_heavy"))		return 0.8;	break;
-		case ITEMLIST_ARMORLEGSHEAVY:		if (ACEIT_Needs_Armor(self, "item_armor_legs_heavy"))		return 0.8;	break;
+		// Armor light
+		case ITEMLIST_ARMORHELMET:      if (ACEIT_Needs_Armor(self, ITEMLIST_ARMORHELMET))      return 0.4; break;
+		case ITEMLIST_ARMORJACKET:      if (ACEIT_Needs_Armor(self, ITEMLIST_ARMORJACKET))      return 0.4; break;
+		case ITEMLIST_ARMORLEGS:        if (ACEIT_Needs_Armor(self, ITEMLIST_ARMORLEGS))        return 0.4; break;
+		// Armor heavy
+		case ITEMLIST_ARMORHELMETHEAVY: if (ACEIT_Needs_Armor(self, ITEMLIST_ARMORHELMETHEAVY)) return 0.8; break;
+		case ITEMLIST_ARMORJACKETHEAVY: if (ACEIT_Needs_Armor(self, ITEMLIST_ARMORJACKETHEAVY)) return 0.8; break;
+		case ITEMLIST_ARMORLEGSHEAVY:   if (ACEIT_Needs_Armor(self, ITEMLIST_ARMORLEGSHEAVY))   return 0.8; break;
 
 
 		// Bagman
 		case ITEMLIST_SAFEBAG1:
-			if (teamplay->value == 1)
+			if ((int)teamplay->value == 1)
 			{	//deposit cash
 				if (self->client->pers.team == TEAM_1 && (self->client->pers.currentcash >= 50 || self->client->pers.bagcash >= 50))
 				{
@@ -496,21 +436,37 @@ float ACEIT_ItemNeed(edict_t *self, int item, float timestamp, int spawnflags)
 			}
 			break;
 		case ITEMLIST_SAFEBAG2:
-			if (teamplay->value == 1)
+			if ((int)teamplay->value == 1)
 			{	//deposit cash
 				if (self->client->pers.team == TEAM_2 && (self->client->pers.currentcash >= 50 || self->client->pers.bagcash >= 50))
 				{
 					//ToDo: set long term goal if cash was picked up
 					return 4.0;
 				}
-				else 
-				if (self->client->pers.team == TEAM_1)
+				else if (self->client->pers.team == TEAM_1)
 				{	//if enamy safe has cash and player is not full
 					if (team_cash[TEAM_2] > 0 && self->client->pers.bagcash < MAX_BAGCASH_PLAYER)
 						return 4.0;
 				}
 			}
 			break;
+		case ITEMLIST_CASHROLL:
+		case ITEMLIST_CASHBAGSMALL:
+		case ITEMLIST_CASHBAGLARGE:
+			if ((int)teamplay->value == 1)
+			{
+				//hypov8 let cash fall for 3 sec first
+				if (timestamp <= level.time + 57)
+				{
+					if ((self->client->pers.currentcash < 60 && self->client->pers.bagcash < 60))
+					{
+						//ToDo: set long term goal if cash was picked up
+						return 4.0;
+					}
+				}
+			}
+			break;
+
 
 		// Weapon Mods
 		case ITEMLIST_HMG_COOL_MOD:
@@ -533,16 +489,28 @@ float ACEIT_ItemNeed(edict_t *self, int item, float timestamp, int spawnflags)
 
 		case ITEMLIST_PACK: 
 			if (self->client->pers.max_bullets < 300) //must not have pack yet. does not check low ammo..
-			return 0.5; break;
-
-		case ITEMLIST_TRIG_PUSH://"trigger_push"
-			if ( (rand() % 10)== 5)
-				return 0.1;
+				return 0.5; 
 			break;
 
-		case ITEMLIST_TELEPORTER:return 0.1;
+		case ITEMLIST_TELEPORTER:
+		case ITEMLIST_TRIG_PUSH://"trigger_push"
+			if (self->acebot.state == BOTSTATE_WANDER)//!self->acebot.node_goal)
+			{
+				if ((rand() % 10) == 5)
+					return 0.1;
+			}
+			else
+			{
+				if ((rand() % 20) == 5)
+					return 0.1;
+			}
+			break;
 
-		default:	return 0.0;			
+		//case ITEMLIST_TELEPORTER:
+		//	return 0.1;
+
+		default:	
+			return 0.0;			
 	}
 
 	return 0.0;	
@@ -550,27 +518,34 @@ float ACEIT_ItemNeed(edict_t *self, int item, float timestamp, int spawnflags)
 
 
 //hypo add. get gun items after spawning
-float ACEIT_ItemNeedSpawned(edict_t *self, int item, float timestamp, int spawnflags)
+float ACEIT_ItemNeed_justSpawned(edict_t *self, int aceItemID, float timestamp, int spawnflags)
 {
 	//gitem_t *itemArmor;
+	int kpItemID;
 
 	// Make sure item is at least close to being valid
-	if (item < 0 || item > 100)
+	if (aceItemID < ITEMLIST_NULL || aceItemID > ITEMLIST_END)
 		return 0.0;
 
-	switch (item)
+	kpItemID = aceID_toItemID[aceItemID];
+
+	// Make sure item is at least close to being valid
+	if (kpItemID < 0 || kpItemID > 100)
+		return 0.0;
+
+	switch (aceItemID)
 	{
 		// Weapons
-	case ITEMLIST_CROWBAR: if (!self->client->pers.inventory[item])return 0.1; break;
+	case ITEMLIST_CROWBAR: if (!self->client->pers.inventory[kpItemID])return 0.1; break;
 	case ITEMLIST_PISTOL:
 	case ITEMLIST_SPISTOL:
 	case ITEMLIST_SHOTGUN:
 	case ITEMLIST_TOMMYGUN:
 	case ITEMLIST_GRENADELAUNCHER:
-	case ITEMLIST_FLAMETHROWER:	if (!self->client->pers.inventory[item]) return 2.8; break; //was 1.8
+	case ITEMLIST_FLAMETHROWER:	if (!self->client->pers.inventory[kpItemID]) return 2.8; break; //was 1.8
 
 	case ITEMLIST_BAZOOKA:
-	case ITEMLIST_HEAVYMACHINEGUN: if (!self->client->pers.inventory[item]) return 3.0; break; //was 2.0
+	case ITEMLIST_HEAVYMACHINEGUN: if (!self->client->pers.inventory[kpItemID]) return 3.0; break; //was 2.0
 
 
 	case ITEMLIST_PISTOLMOD_DAMAGE:
@@ -588,10 +563,71 @@ float ACEIT_ItemNeedSpawned(edict_t *self, int item, float timestamp, int spawnf
 
 	default:
 		return 0.0;
-
 	}
 	return 0.0;
+}
 
+//lookup items and assign them a bot item index. 
+//enable faster lookup later
+void ACEIT_InitClassnameToIndex()
+{
+	int i;
+	for (i = 0; i < 256; i++)
+	{
+		itemToAce[i] = ITEMLIST_INVALID;
+		aceID_toItemID[i] = 0;
+	}
+	//armor
+	itemToAce[ITEM_INDEX(FindItemByClassname("item_armor_helmet"))]       = ITEMLIST_ARMORHELMET;
+	itemToAce[ITEM_INDEX(FindItemByClassname("item_armor_jacket"))]       = ITEMLIST_ARMORJACKET;
+	itemToAce[ITEM_INDEX(FindItemByClassname("item_armor_legs"))]         = ITEMLIST_ARMORLEGS;
+	itemToAce[ITEM_INDEX(FindItemByClassname("item_armor_helmet_heavy"))] = ITEMLIST_ARMORHELMETHEAVY;
+	itemToAce[ITEM_INDEX(FindItemByClassname("item_armor_jacket_heavy"))] = ITEMLIST_ARMORJACKETHEAVY;
+	itemToAce[ITEM_INDEX(FindItemByClassname("item_armor_legs_heavy"))]   = ITEMLIST_ARMORLEGSHEAVY;
+	//misc items
+	itemToAce[ITEM_INDEX(FindItemByClassname("item_adrenaline"))]         = ITEMLIST_ADRENALINE;
+	itemToAce[ITEM_INDEX(FindItemByClassname("item_health_lg"))]          = ITEMLIST_HEALTH_LARGE;
+	itemToAce[ITEM_INDEX(FindItemByClassname("item_health_sm"))]          = ITEMLIST_HEALTH_SMALL;
+	itemToAce[ITEM_INDEX(FindItemByClassname("item_pack"))]               = ITEMLIST_PACK;
+	itemToAce[ITEM_INDEX(FindItemByClassname("item_cashroll"))]           = ITEMLIST_CASHROLL;
+	itemToAce[ITEM_INDEX(FindItemByClassname("item_cashbaglarge"))]       = ITEMLIST_CASHBAGLARGE;
+	itemToAce[ITEM_INDEX(FindItemByClassname("item_cashbagsmall"))]       = ITEMLIST_CASHBAGSMALL;
+
+	//weapons
+	itemToAce[ITEM_INDEX(FindItemByClassname("weapon_blackjack"))]       = ITEMLIST_BLACKJACK;
+	itemToAce[ITEM_INDEX(FindItemByClassname("weapon_crowbar"))]         = ITEMLIST_CROWBAR;
+	itemToAce[ITEM_INDEX(FindItemByClassname("weapon_pistol"))]          = ITEMLIST_PISTOL;
+	itemToAce[ITEM_INDEX(FindItemByClassname("weapon_spistol"))]         = ITEMLIST_SPISTOL;
+	itemToAce[ITEM_INDEX(FindItemByClassname("weapon_shotgun"))]         = ITEMLIST_SHOTGUN;
+	itemToAce[ITEM_INDEX(FindItemByClassname("weapon_tommygun"))]        = ITEMLIST_TOMMYGUN;
+	itemToAce[ITEM_INDEX(FindItemByClassname("weapon_heavymachinegun"))] = ITEMLIST_HEAVYMACHINEGUN;
+	itemToAce[ITEM_INDEX(FindItemByClassname("weapon_grenadelauncher"))] = ITEMLIST_GRENADELAUNCHER;
+	itemToAce[ITEM_INDEX(FindItemByClassname("weapon_bazooka"))]         = ITEMLIST_BAZOOKA;
+	itemToAce[ITEM_INDEX(FindItemByClassname("weapon_flamethrower"))]    = ITEMLIST_FLAMETHROWER;
+
+	//ammo
+	itemToAce[ITEM_INDEX(FindItemByClassname("ammo_grenades"))]  = ITEMLIST_GRENADES;
+	itemToAce[ITEM_INDEX(FindItemByClassname("ammo_shells"))]    = ITEMLIST_SHELLS;
+	itemToAce[ITEM_INDEX(FindItemByClassname("ammo_bullets"))]   = ITEMLIST_BULLETS;
+	itemToAce[ITEM_INDEX(FindItemByClassname("ammo_rockets"))]   = ITEMLIST_ROCKETS;
+	itemToAce[ITEM_INDEX(FindItemByClassname("ammo_308"))]       = ITEMLIST_AMMO308;
+	itemToAce[ITEM_INDEX(FindItemByClassname("ammo_cylinder"))]  = ITEMLIST_CYLINDER;
+	itemToAce[ITEM_INDEX(FindItemByClassname("ammo_flametank"))] = ITEMLIST_FLAMETANK;
+
+	//mods
+	itemToAce[ITEM_INDEX(FindItem("Pistol_Mods"))] = ITEMLIST_WEAPON_MOD; // "pistol_mod_damage", "pistol_mod_reload","pistol_mod_rof" , "hmg_mod_cooling"
+
+
+	//should not happen. but just incase.
+	if (itemToAce[0] != ITEMLIST_INVALID)
+		itemToAce[0] = ITEMLIST_INVALID; //todo: warn. entity list invalid?
+
+	//use aceID to lookup kp entity
+	for (i = 1; i < 256; i++)
+	{
+		if (itemToAce[i] != ITEMLIST_INVALID)
+			aceID_toItemID[itemToAce[i]] = i;
+	}
 }
 
 
@@ -602,82 +638,83 @@ float ACEIT_ItemNeedSpawned(edict_t *self, int item, float timestamp, int spawnf
 // can lead to some slowdowns I guess, but makes the rest of the code
 // easier to deal with.
 ///////////////////////////////////////////////////////////////////////
-int ACEIT_ClassnameToIndex(char *classname, int style)
+botItemID_t ACEIT_ClassnameToIndex(edict_t *item, qboolean updateID)
 {
-	//int value = INVALID;
+	botItemID_t botItemID = ITEMLIST_INVALID;
 
-	int index = ITEM_INDEX(FindItemByClassname("item_armor_helmet"));
+	if (item->acebot.botEntityID > 0)
+		return item->acebot.botEntityID;
+	else if (!updateID)
+		return ITEMLIST_INVALID;		
 
-	if (strncmp(classname, "i", 1) == 0)
-	{
-		if (strncmp(classname, "item_a", 6) == 0)
-		{//armor
-			if (strcmp(classname, "item_armor_helmet") == 0) 		return ITEMLIST_ARMORHELMET;
-			if (strcmp(classname, "item_armor_jacket") == 0)		return ITEMLIST_ARMORJACKET;
-			if (strcmp(classname, "item_armor_legs") == 0)			return ITEMLIST_ARMORLEGS;
-			if (strcmp(classname, "item_armor_helmet_heavy") == 0) 	return ITEMLIST_ARMORHELMETHEAVY;
-			if (strcmp(classname, "item_armor_jacket_heavy") == 0)	return ITEMLIST_ARMORJACKETHEAVY;
-			if (strcmp(classname, "item_armor_legs_heavy") == 0)	return ITEMLIST_ARMORLEGSHEAVY;
-			if (strcmp(classname, "item_adrenaline") == 0)			return ITEMLIST_ADRENALINE;
-		}
-		else
-		{//misc
-			if (strcmp(classname, "item_health_lg") == 0)			return ITEMLIST_HEALTH_LARGE;
-			if (strcmp(classname, "item_health_sm") == 0)			return ITEMLIST_HEALTH_SMALL;
-			if (strcmp(classname, "item_pack") == 0)				return ITEMLIST_PACK;
-			if (strcmp(classname, "item_adrenaline") == 0)			return ITEMLIST_ADRENALINE;
-			if (strcmp(classname, "item_cashroll") == 0)			return ITEMLIST_CASHROLL;
-			if (strcmp(classname, "item_cashbaglarge") == 0)		return ITEMLIST_CASHBAGLARGE;
-			if (strcmp(classname, "item_cashbagsmall") == 0)		return ITEMLIST_CASHBAGSMALL;
-		}
-	}
-	else if (strncmp(classname, "w", 1) == 0)
-	{
-		//weapons
-		if (strcmp(classname, "weapon_crowbar") == 0)			return ITEMLIST_CROWBAR;
-		if (strcmp(classname, "weapon_pistol") == 0)			return ITEMLIST_PISTOL;
-		if (strcmp(classname, "weapon_spistol") == 0)			return ITEMLIST_SPISTOL;
-		if (strcmp(classname, "weapon_shotgun") == 0)			return ITEMLIST_SHOTGUN;
-		if (strcmp(classname, "weapon_tommygun") == 0)			return ITEMLIST_TOMMYGUN;
-		if (strcmp(classname, "weapon_heavymachinegun") == 0)	return ITEMLIST_HEAVYMACHINEGUN;
-		if (strcmp(classname, "weapon_grenadelauncher") == 0)	return ITEMLIST_GRENADELAUNCHER;
-		if (strcmp(classname, "weapon_bazooka") == 0)			return ITEMLIST_BAZOOKA;
-		if (strcmp(classname, "weapon_flamethrower") == 0)		return ITEMLIST_FLAMETHROWER;
-	}
-	else if (strncmp(classname, "a", 1) == 0)
-	{
-		//ammo
-		if (strcmp(classname,"ammo_grenades")==0)			return ITEMLIST_GRENADES;
-		if (strcmp(classname,"ammo_shells")==0)				return ITEMLIST_SHELLS;
-		if (strcmp(classname,"ammo_bullets")==0)			return ITEMLIST_BULLETS;
-		if (strcmp(classname,"ammo_rockets")==0)			return ITEMLIST_ROCKETS;
-		if (strcmp(classname,"ammo_308")==0)				return ITEMLIST_AMMO308;
-		if (strcmp(classname,"ammo_cylinder")==0)			return ITEMLIST_CYLINDER;
-		if (strcmp(classname,"ammo_flametank")==0)			return ITEMLIST_FLAMETANK;
-	}
-	else  if (strncmp(classname, "p", 1) == 0)
-	{
-		//pistol
-		if (strcmp(classname,"pistol_mod_damage")==0)		return ITEMLIST_PISTOLMOD_DAMAGE;
-		if (strcmp(classname, "pistol_mod_reload") == 0)	return ITEMLIST_PISTOLMOD_RELOAD;
-		if (strcmp(classname, "pistol_mod_rof") == 0)		return ITEMLIST_PISTOLMOD_ROF;
-	}
-	else
+	if (item->classname == NULL)
+		return ITEMLIST_INVALID;
+
+	//not an item...
+	if (item->item == NULL) //func_explosive
 	{
 		//misc items
-		if (strcmp(classname, "hmg_mod_cooling") == 0)		return ITEMLIST_HMG_COOL_MOD;
-		if (strcmp(classname, "trigger_push") == 0)			return ITEMLIST_TRIG_PUSH;
-		if (strcmp(classname, "misc_teleporter") == 0)		return ITEMLIST_TELEPORTER;
-		if (strcmp(classname, "dm_safebag") == 0)
+		if (strcmp(item->classname, "trigger_push") == 0)
+			return ITEMLIST_TRIG_PUSH;
+		if (strcmp(item->classname, "misc_teleporter") == 0)
+			return ITEMLIST_TELEPORTER;
+		if (strcmp(item->classname, "func_plat") == 0)
+			return ITEMLIST_FUNCPLAT;
+
+		//projectiles
+		if (strcmp(item->classname, "rocket") == 0)
+			return ITEMLIST_ROCKET;
+		if (strcmp(item->classname, "grenade") == 0)
+			return ITEMLIST_GRENADE;
+
+		if (strcmp(item->classname, "dm_safebag") == 0)
 		{
-			if (style && style == 1)
+			if (item->style == 1)
 				return ITEMLIST_SAFEBAG1;
-			else
+			else if (item->style == 2)
+				return ITEMLIST_SAFEBAG2;
+			//should not be other than 1or2
+		}
+		return ITEMLIST_INVALID;
+	}
+
+	botItemID = ITEM_INDEX(item->item);
+	if (botItemID < 1)
+		return ITEMLIST_INVALID;
+
+	botItemID = itemToAce[botItemID];
+
+
+	//special item
+	if (botItemID == ITEMLIST_SAFEBAG)
+	{
+		switch (item->style)
+		{
+			case 1:
+				return ITEMLIST_SAFEBAG1;
+			case 2:
 				return ITEMLIST_SAFEBAG2;
 		}
 	}
 
-	return INVALID;
+	//special item
+	else if (botItemID == ITEMLIST_WEAPON_MOD)
+	{
+		int modIndex = item->count; //weapon mod uses this as index
+		switch ( modIndex)
+		{
+			case 1:
+				return ITEMLIST_PISTOLMOD_ROF;
+			case 2:
+				return ITEMLIST_PISTOLMOD_RELOAD;
+			case 3:
+				return ITEMLIST_PISTOLMOD_DAMAGE;
+			case 4:
+				return ITEMLIST_HMG_COOL_MOD;
+		}
+	}
+
+	return botItemID;
 }
 
 
@@ -695,20 +732,26 @@ int ACEIT_ClassnameToIndex(char *classname, int style)
 void ACEIT_BuildItemNodeTable(qboolean reLinkEnts)
 {
 	edict_t *items;
-	int item_index;
+	botItemID_t item_index;
 	short i;
-	vec3_t v, v1, v2;
+	vec3_t v, v1, v2, itm_pos;
+	botnode_t node;
 
 #ifdef DEBUG_ACE
 	FILE *pOut; // for testing
 	cvar_t	*game_dir;
-	char buf[MAX_QPATH];
+	char buf[MAX_QPATH], *dir;
 
 	game_dir = gi.cvar("game", "", 0);
-	Com_sprintf(buf, sizeof(buf), "%s/items.txt", game_dir->string);
+	dir = game_dir->string[0] ? game_dir->string : "main";
+	Com_sprintf(buf, sizeof(buf), "%s/items.txt", dir);
 
-	if ((pOut = fopen(buf, "wt")) == NULL) //hypov8 //comp/items.txt
+	pOut = fopen(buf, "wt");
+	if (pOut == NULL) //hypov8 botmatch/items.txt
+	{
+		gi.dprintf(" ACE: WARNING: Cant open %s\n", buf);
 		return;
+	}
 
 	fprintf(pOut, "Map: %s\n",level.mapname);
 #endif
@@ -716,70 +759,73 @@ void ACEIT_BuildItemNodeTable(qboolean reLinkEnts)
 	num_items = 0;
 
 	// Add game items
-	for (items = g_edicts; items < &g_edicts[globals.num_edicts]; items++)
+	items = g_edicts + (int)maxclients->value + BODY_QUEUE_SIZE +1;
+	for (; items < &g_edicts[globals.num_edicts]; items++)
 	{
 		qboolean XY_Match = false;
-		// filter out crap
+
+		// filter invalid items. caution: can be invalid if level starts to early
 		if (items->solid == SOLID_NOT)
 			continue;
-
 		if (!items->classname)
 			continue;
+
+		VectorCopy(items->s.origin, itm_pos);
 
 		/////////////////////////////////////////////////////////////////
 		// Items
 		/////////////////////////////////////////////////////////////////
-		item_index = ACEIT_ClassnameToIndex(items->classname, items->style); //hypov8 add safe styles
+		item_index = ACEIT_ClassnameToIndex(items, true);
 
 		////////////////////////////////////////////////////////////////
 		// SPECIAL NAV NODE DROPPING CODE
 		////////////////////////////////////////////////////////////////
 		// Special node dropping for platforms
-		if (strcmp(items->classname, "func_plat") == 0)
+		if (item_index == ITEMLIST_FUNCPLAT) //"func_plat"
 		{
 			if (!reLinkEnts)
-			{
+			{ //todo: set id in entity?
 				item_table[num_items].node = ACEND_AddNode(items, BOTNODE_PLATFORM, true);
 				item_table[num_items].ent = items;
-				item_table[num_items].item = 99;
+				item_table[num_items].item = ITEMLIST_FUNCPLAT;
 				num_items++;
 				continue; //add hypov8
 			}
-			item_index = 99;
+			//item_index = ITEMLIST_END;
 		}
 
 		// Special node dropping for teleporters
-		if (strcmp(items->classname, "misc_teleporter") == 0)
+		else if (item_index == ITEMLIST_TELEPORTER) //"misc_teleporter"
 		{
 			if (!reLinkEnts)
 			{
 				item_table[num_items].node = ACEND_AddNode(items, BOTNODE_TELEPORTER, true);
-				item_table[num_items].item = 99;
+				item_table[num_items].item = ITEMLIST_TELEPORTER;
 				num_items++;
 				continue; //add hypov8
 			}
-			item_index = 99;
+			//item_index = ITEMLIST_END;
 		}
 
 		// Special node dropping for trigger_push
-		if (strcmp(items->classname, "trigger_push") == 0)
+		else if (item_index == ITEMLIST_TRIG_PUSH) //"trigger_push"
 		{
 			if (!reLinkEnts)
-				ACEND_AddNode(items, BOTNODE_TRIGPUSH, true);
+				ACEND_AddNode(items, BOTNODE_TRIGPUSH, true); //BOTNODE_JUMP
 			continue; //just drop a node. not linked to an entity
 		}
 
 
 #ifdef DEBUG_ACE
-		if (item_index == INVALID)
-			fprintf(pOut, "Rejected item: %s node: %d pos: %f %f %f\n", 
-			items->classname, item_table[num_items].node, items->s.origin[0], items->s.origin[1], items->s.origin[2]);
-		else
-			fprintf(pOut, "item: %s node: %d pos: %f %f %f\n", 
-			items->classname, item_table[num_items].node, items->s.origin[0], items->s.origin[1], items->s.origin[2]);
+		if (item_index == ITEMLIST_INVALID)
+			fprintf(pOut, "%-10s item: %-25s node: %4d pos: ( %8.2f %8.2f %8.2f )\n", 
+				"Rejected", items->classname, -1, itm_pos[0], itm_pos[1], itm_pos[2]);
+		/*else
+			fprintf(pOut, "%-10s item: %-25s node: %4d pos: %.2f %.2f %.2f\n", 
+				"", items->classname, item_table[num_items].node, itm_pos[0], itm_pos[1], itm_pos[2]);*/
 #endif		
 
-		if (item_index == INVALID)
+		if (item_index == ITEMLIST_INVALID)
 			continue;
 
 		// add a pointer to the item entity
@@ -799,16 +845,17 @@ void ACEIT_BuildItemNodeTable(qboolean reLinkEnts)
 			// Find matching node to map iteam
 			for (i = 0; i < numnodes; i++)
 			{
-				if (nodes[i].type == BOTNODE_ITEM  // valid types
-					|| nodes[i].type == BOTNODE_TELEPORTER 
-					|| nodes[i].type == BOTNODE_DRAGON_SAFE 
-					|| nodes[i].type == BOTNODE_NIKKISAFE 
-					|| nodes[i].type == BOTNODE_PLATFORM)
+				node = nodes[i];
+				if (node.type == BOTNODE_ITEM  // valid/routable item types
+					|| node.type == BOTNODE_TELEPORTER 
+					|| node.type == BOTNODE_DRAGON_SAFE 
+					|| node.type == BOTNODE_NIKKISAFE 
+					|| node.type == BOTNODE_PLATFORM)
 				{
 					///////////////////////////////////////////////////
 					//get items location, shift up to match route table
-					VectorCopy(items->s.origin, v);
-					if (nodes[i].type == BOTNODE_PLATFORM)
+					VectorCopy(itm_pos, v);
+					if (node.type == BOTNODE_PLATFORM)
 					{
 						VectorCopy(items->maxs, v1);
 						VectorCopy(items->mins, v2);
@@ -819,29 +866,29 @@ void ACEIT_BuildItemNodeTable(qboolean reLinkEnts)
 						v[2] = items->maxs[2] + items->pos2[2]; //+ BOTNODE_PLATFORM_32;
 					}
 					// shift nodes up to match PathMap creation height of 24 units
-					v[2] += ACEND_NodeOffset(nodes[i].type);
+					v[2] += ACEND_NodeOffset(node.type);
 
 					///////////////////////////////
 					//do we have a matching node XY
-					if (v[0] == nodes[i].origin[0] && v[1] == nodes[i].origin[1])
+					if (v[0] == node.origin[0] && v[1] == node.origin[1])
 						XY_Match = true;
 
 					///////////////////////////////
 					//old format fixes
 					//node moved down in v38..
-					if (nodes[i].type == BOTNODE_TELEPORTER && XY_Match){
-						if (v[2] == nodes[i].origin[2] - 16)
-							nodes[i].origin[2] -= 16;
+					if (node.type == BOTNODE_TELEPORTER && XY_Match){
+						if (v[2] == node.origin[2] - 16)
+							node.origin[2] -= 16;
 					}
 
 					//////////////////////////////////
 					// found a match now link to facts
-					if (XY_Match &&	v[2] == nodes[i].origin[2])
+					if (XY_Match &&	v[2] == node.origin[2])
 					{					
 						item_table[num_items].node = i;
 #ifdef DEBUG_ACE
-						fprintf(pOut, "Relink item: %s node: %d pos: %f %f %f\n", 
-							items->classname, item_table[num_items].node, items->s.origin[0], items->s.origin[1], items->s.origin[2]);
+						fprintf(pOut, "%-10s item: %-25s node: %4d pos: ( %+8.2f %+8.2f %+8.2f )\n", 
+							"Relink", items->classname, item_table[num_items].node, itm_pos[0], itm_pos[1], itm_pos[2]);
 #endif							
 						num_items++;
 						break; //add hypov8. stop it serching for new items. will get stuck if item is at same origin
@@ -852,19 +899,52 @@ void ACEIT_BuildItemNodeTable(qboolean reLinkEnts)
 			//cant find a match.
 			if (i == numnodes)
 			{
-				level.aceNodesCurupt = true;
-#ifdef DEBUG_ACE
-				fprintf(pOut, "Relink item FAILED: %s pos: %f %f %f (matching XY:%s)\n",
-					items->classname, items->s.origin[0], items->s.origin[1], items->s.origin[2], XY_Match? "true": "false" );
-#endif
-				if (XY_Match == false && numnodes < MAX_BOTNODES && num_items < 2048 && item_index != 99)
+				level.aceNodesCurupt++;
+
+				//no node matchig XY cords. posible crc issue?
+				if (XY_Match == false 
+					&& numnodes < MAX_BOTNODES 
+					&& num_items < MAX_EDICTS 
+					&& item_index != ITEMLIST_END)
 				{	
-					item_table[num_items].node = ACEND_AddNode(items, BOTNODE_ITEM, true);//hypov8 todo: should we add a node
-					num_items++;
+					if (item_index == ITEMLIST_FUNCPLAT) //"func_plat"
+					{
+						item_table[num_items].node = ACEND_AddNode(items, BOTNODE_PLATFORM, true);
+					}
+					else if (item_index == ITEMLIST_TELEPORTER) //"misc_teleporter"
+					{
+						item_table[num_items].node = ACEND_AddNode(items, BOTNODE_TELEPORTER, true);
+					}
+					else if (item_index == ITEMLIST_TRIG_PUSH) //"trigger_push"
+					{
+						ACEND_AddNode(items, BOTNODE_TRIGPUSH, true); //converted to BOTNODE_JUMP...
+						//continue; //just drop a node. not linked to an entity
+					}
+					else
+					{
+						item_table[num_items].node = ACEND_AddNode(items, BOTNODE_ITEM, true);//hypov8 todo: should we add a node
+					}
+
+					if (item_index != ITEMLIST_TRIG_PUSH)
+					{
+#ifdef DEBUG_ACE
+						fprintf(pOut, "%-10s item : %-25s node: %4d pos: ( %+8.2f %+8.2f %+8.2f ) (matching XY:%s)\n",
+							"link fix", items->classname, item_table[num_items].node, itm_pos[0], itm_pos[1], itm_pos[2], XY_Match ? "true" : "false");
+#endif
+						num_items++;
+					}
 				}
-#if HYPODEBUG //allways show in my debug ver
-				gi.dprintf(" ACE: WARNING: Relink item:%s pos:(%1.0f %1.0f %1.0f) match_XY:%s\n",
-					items->classname, items->s.origin[1], items->s.origin[2], XY_Match? "true": "false" );
+				else
+				{
+#ifdef DEBUG_ACE
+					fprintf(pOut, "%-10s item : %-25s node: %4d pos: ( %+8.2f %+8.2f %+8.2f ) (matching XY:%s)\n",
+						"link fail", items->classname, -1, itm_pos[0], itm_pos[1], itm_pos[2], XY_Match ? "true" : "false");
+#endif
+				}
+
+#ifdef HYPODEBUG //allways show in my debug ver
+				gi.dprintf(" ACE: WARNING: Relink item:%s pos:( %1.1f %1.1f %1.1f ) match_XY:%s\n",
+					items->classname, itm_pos[1], itm_pos[2], XY_Match? "true": "false" );
 #endif
 			}
 		}

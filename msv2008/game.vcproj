@@ -227,6 +227,9 @@
 			Filter="cpp;c;cxx;rc;def;r;odl;hpj;bat;for;f90"
 			>
 			<File
+				RelativePath="..\ai_bum_sit.c"
+				>
+			<File
 				RelativePath="..\file.c"
 				>
 			</File>
@@ -375,6 +378,9 @@
 			Name="Header Files"
 			Filter="h;hpp;hxx;hm;inl;fi;fd"
 			>
+			<File
+				RelativePath="..\ai_bum_sit.h"
+				>			
 			<File
 				RelativePath="..\file.h"
 				>

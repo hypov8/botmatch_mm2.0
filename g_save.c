@@ -249,6 +249,10 @@ void InitGame (void)
 
 	sv_bot_max			= gi.cvar("sv_bot_max", "8", 0);
 	sv_bot_max_players	= gi.cvar("sv_bot_max_players", "0", 0);
+	sv_bot_restore_team	= gi.cvar("sv_bot_restore_team", "0", 0); //if a bot is removed for player count limit, replace into same team
+	sv_bot_auto_team	= gi.cvar("sv_bot_auto_team", "0", 0);
+
+
 	sv_hitmen			= gi.cvar("hitmen", "0", CVAR_LATCH|CVAR_SERVERINFO);
 	sv_hook				= gi.cvar("sv_hook", "0", 0); //HmHookAvailable //enable hook to work out of hitman
 // ACEBOT_END
@@ -285,7 +289,7 @@ void InitGame (void)
 	filterban = gi.cvar ("filterban", "1", 0);
 
 	antilag = gi.cvar("antilag", "1", CVAR_SERVERINFO);
-	props = gi.cvar("props", "0", CVAR_NOSET); //hypov8 force disable.. later can enable some features. props=2?
+	props = gi.cvar("props", "0", CVAR_LATCH);
 	shadows = gi.cvar("shadows", "1", 0);
 
 // BEGIN HITMEN
@@ -385,8 +389,10 @@ void InitGame (void)
 
 // BEGIN HITMEN
 	if (sv_hitmen->value /*enable_hitmen*/)
-			hm_Initialise();
+		hm_Initialise();
 // END
+
+
 
 // HYPOV8_ADD
 	/////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -394,8 +400,8 @@ void InitGame (void)
 	// if cvar does not exist in the exe or configs it will fail setting the flags.
 	// missing CVAR_LATCH is causing crashes.
 	/////////////////////////////////////////////////////////////////////////////////////////////////////
-	props				= gi.cvar("props", "0", CVAR_NOSET);
-						  gi.cvar_forceset("props", "0");
+	props				= gi.cvar("props", "0", CVAR_LATCH);
+						//  gi.cvar_forceset("props", "0");
 
 	sv_botskill			= gi.cvar("sv_botskill", "", CVAR_SERVERINFO);
 	sv_hitmen			= gi.cvar("hitmen", "", CVAR_LATCH|CVAR_SERVERINFO);
@@ -405,7 +411,7 @@ void InitGame (void)
 	kick_flamehack		= gi.cvar ("kick_flamehack", "", CVAR_SERVERINFO);
 	g_select_empty		= gi.cvar ("g_select_empty", "", CVAR_ARCHIVE);
 
-	teamplay			= gi.cvar("teamplay", "0.0", CVAR_LATCH|CVAR_SERVERINFO);
+	teamplay			= gi.cvar("teamplay", "0", CVAR_LATCH|CVAR_SERVERINFO);
 
 	cashlimit			= gi.cvar ("cashlimit", "", teamplay->value == 1 ? CVAR_SERVERINFO : 0);
 	g_cashspawndelay	= gi.cvar("g_cashspawndelay", "", CVAR_ARCHIVE|CVAR_LATCH);
@@ -413,22 +419,16 @@ void InitGame (void)
 // HYPOV8_END
 
 
-
-
 	if (kpded2)
 	{
-		/*
-			enable kpded2 features:
-			GMF_CLIENTPOV - improved eyecam chase mode
-			GMF_CLIENTTEAM - team info in server browsers
-			GMF_CLIENTNOENTS - removes everything when spectating is disabled
-			GMF_WANT_ALL_DISCONNECTS - cancelled connection notifications
-			GMF_WANT_COUNTRY - receive country info in ClientConnect
-		*/
 		char buf[10];
-		sprintf(buf, "%d", GMF_CLIENTPOV | GMF_CLIENTNOENTS | GMF_WANT_ALL_DISCONNECTS |
-			 GMF_WANT_COUNTRY //GeoIP2
-			| (teamplay->value ? GMF_CLIENTTEAM : 0));
+		sprintf(buf, "%d",            //enable kpded2 features:
+			GMF_CLIENTPOV |            //- improved eyecam chase mode
+			GMF_CLIENTNOENTS |         //- removes everything when spectating is disabled
+			GMF_WANT_ALL_DISCONNECTS | //- cancelled connection notifications
+			GMF_WANT_COUNTRY |         //- receive country info in ClientConnect
+			(teamplay->value ? GMF_CLIENTTEAM : 0) //- team info in server browsers
+		);
 		gi.cvar_forceset("g_features", buf);
 	}
 }

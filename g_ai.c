@@ -1478,7 +1478,7 @@ void AI_EndJump(edict_t *self)
 	else
 		self->cast_info.currentmove = self->cast_info.move_run;
 }
-
+#endif //unused AI
 
 // JOSEPH 20-NOV-98
 /*
@@ -1864,7 +1864,7 @@ void AI_EndDeath(edict_t *self)
 	AI_AfterLife(self);
 	// END JOSEPH
 }
-
+#if 0	// single player stuff
 /*
 ===============
 AI_SideTrace
@@ -2885,15 +2885,6 @@ qboolean infront (edict_t *self, edict_t *other)
 	float	dot;
 	vec3_t	forward;
 	
-// ACEBOT_ADD
-	//hypov8 make safe/cash look in 360 deg
-	if (strcmp(other->classname, "item_cashroll") == 0 
-		|| strcmp(other->classname, "item_cashbagsmall") == 0
-		|| strcmp(other->classname, "dm_safebag") == 0
-		)
-		return true;
-// ACEBOT_END
-
 	AngleVectors (self->s.angles, forward, NULL, NULL);
 	VectorSubtract (other->s.origin, self->s.origin, vec);
 	VectorNormalize (vec);

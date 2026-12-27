@@ -429,7 +429,7 @@ void VoteMapScoreboardMessage (edict_t *ent)
 	}
 
 	memset (&count, 0, sizeof(count));
-	for_each_player_not_bot(player, i)// ACEBOT_ADD
+	for_each_player(player, i)
 	{
 		count[player->client->mapvote]++;
 	}
@@ -1394,7 +1394,7 @@ void Cmd_Score_f (edict_t *ent)
 
 	if (ent->client->showscores == SCOREBOARD)
 	{
-		for_each_player_inc_bot(dood, i)
+		for_each_player_inc_bot(dood, i)// ACEBOT_ADD
 		{
 			if (dood->client->pers.spectator != SPECTATING && dood->client->resp.time)
 			{
@@ -1462,7 +1462,8 @@ Display the current help message
 void Cmd_Help_f (edict_t *ent, int page)
 {
 // ACEBOT_ADD //new kpded.exe
-	if (ent->acebot.is_bot) return;
+	if (ent->acebot.is_bot) 
+		return;
 // ACEBOT_END
 
 	// this is for backwards compatability

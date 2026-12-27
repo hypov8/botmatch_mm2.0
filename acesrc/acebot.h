@@ -69,8 +69,8 @@
 
 vec3_t ACE_look_out; //hypov8 global var
 #define BOT_JUMP_VEL (400) //360
-#define BOT_FORWARD_VEL (160*1.5) //340 //hypov8 kp default
-#define BOT_SIDE_VEL (160*1.5) //cl_anglespeedkey->value)	//hypov8 kp default 1.5
+#define BOT_FORWARD_VEL 400 //(160*1.5) //340 //hypov8 kp default
+#define BOT_SIDE_VEL 400 //(160*1.5) //cl_anglespeedkey->value)	//hypov8 kp default 1.5
 
 //bot time. allow some errors in float. only run every 0.1 seconds anyway
 #define BOTFRAMETIME 0.098
@@ -89,21 +89,26 @@ vec3_t ACE_look_out; //hypov8 global var
 //const static short MAX_BOTNODES = 1000;
 
 // Link types
-#define INVALID -1
+#define INVALID_BOTNODE -1
+
+#define INVALID_PATH -1
 
 // Node types
-#define BOTNODE_MOVE 0
-#define BOTNODE_LADDER 1
-#define BOTNODE_PLATFORM 2
-#define BOTNODE_TELEPORTER 3
-#define BOTNODE_ITEM 4
-#define BOTNODE_WATER 5
-#define BOTNODE_GRAPPLE 6 // BEGIN HITMEN
-#define BOTNODE_JUMP 7
-#define BOTNODE_DRAGON_SAFE 8 //hypov8 todo:
-#define BOTNODE_NIKKISAFE 9 //hypov8 todo:
-#define BOTNODE_TRIGPUSH 10 //hypov8 add for trigger_push todo:? using jump nodes
-#define BOTNODE_ALL 99 // For selecting all nodes
+typedef enum{
+	BOTNODE_INVALID=-1,
+	BOTNODE_MOVE,
+	BOTNODE_LADDER,
+	BOTNODE_PLATFORM,
+	BOTNODE_TELEPORTER,
+	BOTNODE_ITEM,
+	BOTNODE_WATER,
+	BOTNODE_GRAPPLE,     // BEGIN HITMEN
+	BOTNODE_JUMP,
+	BOTNODE_DRAGON_SAFE, //hypov8 todo:
+	BOTNODE_NIKKISAFE,   //hypov8 todo:
+	BOTNODE_TRIGPUSH,    //hypov8 add for trigger_push todo:? using jump nodes
+	BOTNODE_ALL = 99     // For selecting all nodes
+} botNodeType_t;
 
 // Node height adjustment. items are usualy 16 high. we move every item up +8 above player height (32 units)
 #define BOTNODE_MOVE_8 8		//player droped entity
@@ -129,16 +134,18 @@ vec3_t ACE_look_out; //hypov8 global var
 #define BOTNODE_DENSITY_HALVE	64
 #define BOTNODE_DENSITY_THIRD	42
 #define BOTNODE_DENSITY_QUART	32
-#define BOTNODE_DENSITY_STAIR	160
+#define BOTNODE_DENSITY_STAIR	192
 #define BOTNODE_DENSITY_LOCAL	(BOTNODE_DENSITY*0.75) //add hypov8 allow only very close node to add a link. 
 													//needs to be shorter then 1/2 way betweeen BOTNODE_DENSITY
 
 // Bot state types
-#define BOTSTATE_STAND 0
-#define BOTSTATE_MOVE 1
-#define BOTSTATE_ATTACK 2
-#define BOTSTATE_WANDER 3
-#define BOTSTATE_FLEE 4
+typedef enum botMove_t{
+	BOTSTATE_NONE, //none
+	BOTSTATE_MOVE, //moving
+	BOTSTATE_ATTACK,
+	BOTSTATE_WANDER,
+	BOTSTATE_FLEE
+}botMoveState_t;
 
 #define MOVE_LEFT 0
 #define MOVE_RIGHT 1
@@ -147,91 +154,85 @@ vec3_t ACE_look_out; //hypov8 global var
 
 
 // KingPin Item defines 
-#define ITEMLIST_NULL				0
-	
-//const int  INDEX_ITEMLIST_ARMORHELMET = ((FindItemByClassname("item_armor_helmet"))-itemlist);
-#define ITEMLIST_ARMORHELMET		1
-#define ITEMLIST_ARMORJACKET		2
-#define ITEMLIST_ARMORLEGS			3
-#define ITEMLIST_ARMORHELMETHEAVY	4
-#define ITEMLIST_ARMORJACKETHEAVY	5
-#define ITEMLIST_ARMORLEGSHEAVY		6
+typedef enum botItemID_t{
+	ITEMLIST_INVALID = -1,
+	ITEMLIST_NULL,
+	ITEMLIST_ARMORHELMET,
+	ITEMLIST_ARMORJACKET,
+	ITEMLIST_ARMORLEGS,
+	ITEMLIST_ARMORHELMETHEAVY,
+	ITEMLIST_ARMORJACKETHEAVY,
+	ITEMLIST_ARMORLEGSHEAVY,
 
-#define ITEMLIST_BLACKJACK          7 // BEGIN HITMEN
-#define ITEMLIST_CROWBAR			8
-#define ITEMLIST_PISTOL				9
-#define ITEMLIST_SPISTOL			10
-#define ITEMLIST_SHOTGUN			11
-#define ITEMLIST_TOMMYGUN			12
-#define ITEMLIST_HEAVYMACHINEGUN	13
-#define ITEMLIST_GRENADELAUNCHER	14
-#define ITEMLIST_BAZOOKA			15
-#define ITEMLIST_FLAMETHROWER		16
+	//weapons
+	ITEMLIST_WEP_START,
+	ITEMLIST_BLACKJACK = ITEMLIST_WEP_START, // BEGIN HITMEN
+	ITEMLIST_CROWBAR,
+	ITEMLIST_PISTOL,
+	ITEMLIST_SPISTOL,
+	ITEMLIST_SHOTGUN,
+	ITEMLIST_TOMMYGUN,
+	ITEMLIST_HEAVYMACHINEGUN,
+	ITEMLIST_GRENADELAUNCHER,
+	ITEMLIST_BAZOOKA,
+	ITEMLIST_FLAMETHROWER,
+	ITEMLIST_WEP_END = ITEMLIST_FLAMETHROWER,
 
-#define ITEMLIST_GRENADES			17
-#define ITEMLIST_SHELLS				18
-#define ITEMLIST_BULLETS			19
-#define ITEMLIST_ROCKETS			20
-#define ITEMLIST_AMMO308			21
-#define ITEMLIST_CYLINDER			22
-#define ITEMLIST_FLAMETANK			23
+	//ammo
+	ITEMLIST_GRENADES,
+	ITEMLIST_SHELLS,
+	ITEMLIST_BULLETS,
+	ITEMLIST_ROCKETS,
+	ITEMLIST_AMMO308,
+	ITEMLIST_CYLINDER,
+	ITEMLIST_FLAMETANK,
 
-//item_coil					24
-//item_lizzyhead			25
+	//teamplay cash
+	ITEMLIST_CASHROLL,
+	ITEMLIST_CASHBAGSMALL,
+	ITEMLIST_CASHBAGLARGE,
+	//teamplat safe
+	ITEMLIST_SAFEBAG, //handle specific safe later(style 1/2)
+	ITEMLIST_SAFEBAG1,
+	ITEMLIST_SAFEBAG2,
 
-#define ITEMLIST_CASHROLL			26
-#define ITEMLIST_CASHBAGLARGE		27
-#define ITEMLIST_CASHBAGSMALL		28
-//item_battery				29
-//item_jetpack				30
-//#define ITEMLIST_SAFEBAG			31 todo fix
+	//item_battery				29
+	//item_jetpack				30
+	//item_flashlight	33
 
-#define ITEMLIST_HEALTH_SMALL		31
-#define ITEMLIST_HEALTH_LARGE		32
-//item_flashlight	33
-//item_watch		34
-//item_whiskey	35
+	ITEMLIST_HEALTH_SMALL,
+	ITEMLIST_HEALTH_LARGE,
+	ITEMLIST_ADRENALINE,
+	ITEMLIST_PACK,
 
-#define ITEMLIST_PACK				36
-#define ITEMLIST_ADRENALINE			37
-/*
-key_fuse	38
-item_safedocs	39
-item_valve	40
-item_oilcan		41
-key_key1 42
-key_key2	43
-key_key3	44
-key_key4	45
-key_key5	46
-key_key6	47
-key_key7	48
-key_key8	49
-key_key9	50
-key_key10	51
-*/
+	ITEMLIST_WEAPON_MOD, //handle specific mod later
+	ITEMLIST_PISTOLMOD_DAMAGE,
+	ITEMLIST_PISTOLMOD_RELOAD,
+	ITEMLIST_PISTOLMOD_ROF,
+	ITEMLIST_HMG_COOL_MOD,
 
-#define ITEMLIST_PISTOLMOD_DAMAGE	52
-#define ITEMLIST_PISTOLMOD_RELOAD	53
-#define ITEMLIST_PISTOLMOD_ROF		54
-#define ITEMLIST_HMG_COOL_MOD		55
-#define ITEMLIST_SAFEBAG1			56
-#define ITEMLIST_SAFEBAG2			57
-#define ITEMLIST_TRIG_PUSH			58
-#define ITEMLIST_TELEPORTER			59
+	ITEMLIST_TRIG_PUSH,
+	ITEMLIST_TELEPORTER,
+	ITEMLIST_FUNCPLAT,
 
+	ITEMLIST_BOT,
+	ITEMLIST_PLAYER,
 
-#define ITEMLIST_BOT				60
-#define ITEMLIST_PLAYER				61
+	//projectiles
+	ITEMLIST_ROCKET,
+	ITEMLIST_GRENADE,
+
+	ITEMLIST_END
+}botItemID_t;
 
 typedef struct gitem_s gitem_t;//needed for ->acebot.
+
 
 // Node structure
 typedef struct botnode_s
 {
 	vec3_t origin; // Using Id's representation
 	short type;   // type of node
-
 } botnode_t;
 
 // Node structure
@@ -242,22 +243,54 @@ typedef struct botnode_file_s
 
 } botnode_file_t;
 
+typedef struct item_index_s
+{
+	int itemIndex; //get items index
+	int aceID; //convert item to ace index
+} item_index_t;
+
+//fix for constant string lookups
+int itemToAce[MAX_ITEMS];
+int aceID_toItemID[MAX_ITEMS];
 
 typedef struct item_table_s
 {
-	int item;
+	botItemID_t item;
 	float weight;
 	edict_t *ent;
 	short node; //hypov8 was int
 
 } item_table_t;
 
+#if 0
+// Node file
+typedef struct botNodeFile_s
+{
+	//header
+	int  version;
+	int nodefinal;
+	short numnodes;
+	int num_items;
+
+	//data
+	botnode_t nodes[MAX_BOTNODES];
+	short path_table[MAX_BOTNODES][MAX_BOTNODES];
+
+	//calculated info
+	item_table_t item_table[MAX_EDICTS];
+	int numitemnodes;
+	int numnodesHook;
+
+} botNodeFile_t;
+
+botNodeFile_t navFile; //todo
+#endif
 typedef struct bot_skin_s
 {
 	char name[32];
 	char skin[64];
 	char team[32];
-	float skill; //hypov8 ad skill multiplyer 0.0 to 2.0
+	float skill; //hypov8 add skill multiplyer 0.0 to 2.0
 } bot_skin_t;
 
 typedef struct //bot->acebot.xxx
@@ -362,11 +395,26 @@ typedef struct //bot->acebot.xxx
 	int			SRGoal_frameNum;			//stop bot trying for SR goal so oftern
 	int			SRGoal_onLadder;
 
+	qboolean attack_toggle; //toggle/click fire button to respawn
+
+	edict_t *goalentity;
+	int      count; //used to index bot. for naming of bot. will increment every time a bot is added
+
+	//level entity quick lookup ID
+	botItemID_t botEntityID; //store entity as id. instead of using classnames
+
 } acebot_t;
 
 
-extern int num_players;
-extern int num_bots;
+//RLE compresion
+typedef struct {
+	short value; // The value
+	unsigned char count;   // How many times the value appears consecutively
+} RLENode;
+
+
+//extern int num_players;
+//extern int num_bots;
 
 //extern edict_t *players[MAX_CLIENTS];		// pointers to all players in the game
 
@@ -377,9 +425,9 @@ extern short numnodes;
 extern int num_items;
 extern int stopNodeUpdate;		// add hypov8
 
-bot_skin_t randomBotSkins[64];
-char VoteBotRemoveName[8][32];
-float menuBotSkill; //hypov8 global skill. for menu
+//bot_skin_t randomBotSkins[64];
+//char VoteBotRemoveName[8][32];
+//float menuBotSkill; //hypov8 global skill. for menu
 extern char voteAddBot[32]; //team
 extern char voteRemoveBot[32]; //name
 extern float voteBotSkill; //skill 0.0 to 4.0
@@ -402,10 +450,10 @@ void     SelectSpawnPoint (edict_t *ent, vec3_t origin, vec3_t angles);
 void     ClientUserinfoChanged (edict_t *ent, char *userinfo);
 void     CopyToBodyQue (edict_t *ent);
 qboolean ClientConnect (edict_t *ent, char *userinfo); //hypov8 enabled
-void ClientBegin (edict_t *ent);	//hypov8 enabled
+void     ClientBegin (edict_t *ent); //hypov8 enabled
 void     Use_Plat (edict_t *ent, edict_t *other, edict_t *activator);
-
-void FetchClientEntData(edict_t *ent); // HYPOV8_ADD
+void     func_explosive_touch(edict_t *self, edict_t *other, cplane_t *plane, csurface_t *surf); //acebot
+void     FetchClientEntData(edict_t *ent); // HYPOV8_ADD
 
 //////////////
 // acebot_ai.c protos
@@ -416,6 +464,7 @@ void	 ACEAI_Reset_Goal_Node(edict_t *self, float wanderTime, char* eventName);
 qboolean ACEAI_PickShortRangeGoalSpawned(edict_t *self);
 //qboolean ACEAI_InfrontBot(edict_t *self, edict_t *other) //add hypov8
 void	ACEAI_G_RunFrame(void);
+void ACEAI_CalculatePlayerCounts();
 
 
 ////////////////
@@ -448,30 +497,29 @@ void	 debug_printf (char *fmt, ...);
 
 /////////////////
 // acebot_items.c protos
-void     ACEIT_PlayerAdded(edict_t *ent);
-void     ACEIT_PlayerRemoved(edict_t *ent);
 qboolean ACEIT_IsVisible(edict_t *self, vec3_t goal);
-qboolean ACEIT_IsReachable(edict_t *self,vec3_t goal);
+qboolean ACEIT_IsItemReachable(edict_t *self,edict_t *goal, botItemID_t botItemID);
 qboolean ACEIT_ChangeWeapon (edict_t *ent, gitem_t *item);
-float	 ACEIT_ItemNeed(edict_t *self, int item, float timestamp, int spawnflags); //hypo add spawnflags. for droped items
-int		 ACEIT_ClassnameToIndex(char *classname, int style);
-void     ACEIT_BuildItemNodeTable (qboolean rebuild);
-float	 ACEIT_ItemNeedSpawned(edict_t *self, int item, float timestamp, int spawnflags); //add hypov8
-qboolean ACEIT_CheckIfItemExists(edict_t *self); //add hypov8
-
+float    ACEIT_ItemNeed(edict_t *self, int item, float timestamp, int spawnflags); //hypo add spawnflags. for droped items
+botItemID_t ACEIT_ClassnameToIndex(edict_t *item, qboolean updateID);
+void        ACEIT_BuildItemNodeTable (qboolean rebuild);
+float       ACEIT_ItemNeed_justSpawned(edict_t *self, int item, float timestamp, int spawnflags); //add hypov8
+qboolean    ACEIT_CheckIfItemExists(edict_t *self); //add hypov8
+void        ACEIT_InitClassnameToIndex();
 
 ////////////////////
 // acebot_movement.c protos
 void     ACEMV_Move(edict_t *self, usercmd_t *ucmd);
 void     ACEMV_Attack (edict_t *self, usercmd_t *ucmd);
 void     ACEMV_Wander (edict_t *self, usercmd_t *ucmd);
-void	 ACEMV_JumpPadUpdate(edict_t *bot/*, float pushSpeed*/); //add hypov8
-void	 ACEMV_Attack_CalcRandDir(edict_t *self, vec3_t aimdir); //aim directly at enamy but shoot off target(random)
-void	 ACESP_KillBot(edict_t *self);
+void     ACEMV_JumpPadUpdate(edict_t *bot/*, float pushSpeed*/); //add hypov8
+void     ACEMV_Attack_CalcRandDir(edict_t *self, vec3_t aimdir); //aim directly at enamy but shoot off target(random)
+void     ACESP_KillBot(edict_t *self);
 
 
 /////////////////
 // acebot_nodes.c protos
+short		ACEND_GetNextNode(short current, short goal);
 int			ACEND_FindCost(short from, short to);
 short		ACEND_FindCloseReachableNode(edict_t *self, int dist, short type);
 short		ACEND_FindClosestReachableNode(edict_t *self, int range, short type);
@@ -484,7 +532,7 @@ void		ACEND_ShowNode(short node, int isTmpNode);
 void		ACEND_DrawPath();
 void		ACEND_ShowPath(edict_t *self, short goal_node);
 short		ACEND_AddNode(edict_t *self, short type, qboolean isBuildingTable);
-void		ACEND_UpdateNodeEdge(short from, short to, qboolean stopJumpNodes, qboolean stopTeleNodes, qboolean checkSight, qboolean isTrigPush);
+void		ACEND_UpdateNodeEdge(edict_t *self, short from, short to, qboolean stopJumpNodes, qboolean stopTeleNodes, qboolean checkSight, qboolean isTrigPush);
 void		ACEND_RemoveNodeEdge(edict_t *self, short from, short to);
 void		ACEND_RemovePaths(edict_t *self, short from); // add hypov8
 void		ACEND_RemoveallPaths(edict_t *self); //add hypov8
@@ -505,13 +553,23 @@ vec_t ACEND_NodeOffset(short type);//hypov8 keep height consistant
 
 /////////////////
 // acebot_spawn.c protos
+void		ACESP_ConfigCvarReset();
 void		ACESP_LoadBots();
+void		ACESP_CheckSpawnBots();
 void		ACESP_Respawn (edict_t *self);
-void		ACESP_SetName(edict_t *bot, char *name, char *skin/*, char *team*/);
-void		ACESP_SpawnBot (char *team, char *name, char *skin, char *userinfom, float skill);
-void		ACESP_SpawnBot_Random(char *team, char *name, char *skin, char *userinfo); //add hypov8
+//char		*ACESP_SetName(edict_t *bot, char *name, char *skin/*, char *team*/);
+void		ACESP_SpawnBot (      char *name, char *skin, char *team, float skill);
+void		ACESP_SpawnBot_Random(char *name, char *skin, char *team, float skill); //add hypov8
 void		ACESP_ReAddBots();
 void		ACESP_RemoveBot(char *name, qboolean print);
 void		ACESP_FreeBots(void); //add hypov8
-int			ACESP_LoadRandomBotCFG(void);// load custom bot file
+//int			ACESP_LoadRandomBotCFG(void);// load custom bot file
+void		ACESP_PlayerAdded(edict_t *ent);
+void		ACESP_PlayerRemoved(edict_t *ent);
+
+
+/////////////////
+// acebot_compresss.c protos
+int ACECOMP_RLE_Compress(const short *input, int row_size, RLENode *output);
+
 #endif

@@ -256,6 +256,7 @@
     <ClCompile Include="..\acesrc\acebot_movement.c" />
     <ClCompile Include="..\acesrc\acebot_nodes.c" />
     <ClCompile Include="..\acesrc\acebot_spawn.c" />
+    <ClCompile Include="..\ai_bum_sit.c" />	
     <ClCompile Include="..\file.c" />
     <ClCompile Include="..\g_ai.c" />
     <ClCompile Include="..\g_cast.c" />
@@ -298,6 +299,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\acesrc\acebot.h" />
+    <ClInclude Include="..\ai_bum_sit.h" />	
     <ClInclude Include="..\file.h" />
     <ClInclude Include="..\game.h" />
     <ClInclude Include="..\g_ai.h" />

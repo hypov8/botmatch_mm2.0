@@ -79,7 +79,7 @@ void Cmd_Spec_f (edict_t *self)
 		gi.multicast (self->s.origin, MULTICAST_PVS);
 
 // ACEBOT_ADD	
-		ACEIT_PlayerRemoved(self);
+		ACESP_PlayerRemoved(self);
 // ACEBOT_END
 		ClientBeginDeathmatch( self );
 		if (!self->client->showscores)
@@ -404,18 +404,13 @@ void Cmd_ToggleCam_f ( edict_t *ent )
 {
 	if (ent->flags & FL_CHASECAM)
 	{
-		ent->flags -= FL_CHASECAM;
+		ent->flags &= ~FL_CHASECAM;
 	}
 	else
 	{
-		ent->flags += FL_CHASECAM;
-
-//		safe_centerprintf( ent, "Chasecam is incomplete, and therefore\nunsupported at this stage\n" );
-#ifdef HYPODEBUG
 		if ((level.modeset == MATCH || level.modeset == PUBLIC)
 			&& ent->client->pers.spectator == PLAYING)
-		ent->flags |= FL_CHASECAM; //hypov8. enabled togglecam again
-#endif
+		ent->flags |= FL_CHASECAM;
 	}
 }
 // done.
@@ -843,7 +838,7 @@ void Cmd_Noclip_f (edict_t *ent)
 
 // ACEBOT_ADD
 	ent->acebot.PM_Jumping = 0;
-	ent->acebot.pm_last_node = INVALID;
+	ent->acebot.pm_last_node = INVALID_BOTNODE;
 	ent->acebot.pm_jumpPadMove = false;
 // ACEBOT_END
 
@@ -2154,7 +2149,7 @@ void Cmd_Yes_f (edict_t *ent)
 		nop=0;
 		novy=0;
 		idle = 0;
-		for_each_player_not_bot(dude, i)// ACEBOT_ADD
+		for_each_player(dude, i)
 		{
 			if ((dude->client->resp.vote == YES) || (dude->client->resp.vote == CALLED_VOTE))
 				novy ++;
@@ -2167,7 +2162,7 @@ void Cmd_Yes_f (edict_t *ent)
 			switch (level.voteset) // Papa - if you wanted to add different types of votes, you could do it here
 			{
 				case VOTE_ON_ADMIN:
-					for_each_player_not_bot(dude, i)// ACEBOT_ADD
+					for_each_player(dude, i)
 					{
 						if (dude->client->resp.vote == CALLED_VOTE)	
 						{
@@ -2202,9 +2197,9 @@ void Cmd_Yes_f (edict_t *ent)
 						gi.dprintf("Vote AddBot by: %s accepted.\n", dude->client->pers.netname);
 
 						if (teamplay->value)
-							ACESP_SpawnBot_Random(voteAddBot, "\0", "\0", NULL);
+							ACESP_SpawnBot_Random("\0", "\0", voteAddBot, 1.0f);
 						else 		
-							ACESP_SpawnBot_Random("\0", "\0", "\0", NULL);
+							ACESP_SpawnBot_Random("\0", "\0", "\0", 1.0f);
 					}
 					break;
 
@@ -2229,7 +2224,7 @@ void Cmd_Yes_f (edict_t *ent)
 // ACEBOT_END
 			}
 
-			/*for_each_player_not_bot(dude, i)// ACEBOT_ADD
+			/*for_each_player(dude, i)
 			{
 				if (dude->client->resp.vote == CALLED_VOTE)
 					dude->client->resp.vote = HASNT_VOTED;
@@ -2257,7 +2252,7 @@ void Cmd_No_f (edict_t *ent)
 		ent->client->resp.vote = NO;
 		nop = 0;
 		novn = 0;
-		for_each_player_not_bot(dude, i)// ACEBOT_ADD
+		for_each_player(dude, i)
 		{
 			if (dude->client->resp.vote == NO)
 				novn ++;
@@ -2285,7 +2280,7 @@ void Cmd_No_f (edict_t *ent)
 					break;
 // ACEBOT_END
 			}
-			/*for_each_player_not_bot(dude, i)// ACEBOT_ADD
+			/*for_each_player(dude, i)
 			{
 				if (dude->client->resp.vote == CALLED_VOTE)
 					dude->client->resp.vote = HASNT_VOTED;
@@ -2330,7 +2325,7 @@ void Cmd_Elect_f (edict_t *ent)
 
 	if (level.voteset == NO_VOTES)
 	{
-		for_each_player_not_bot(dude, i)// ACEBOT_ADD
+		for_each_player(dude, i)
 		{
 			dude->client->resp.vote = 0;
 			count++;
@@ -2425,7 +2420,7 @@ void Cmd_ChangeMap_f (edict_t *ent, qboolean vote)
 			int			count=0;
 			int			i;
 
-			for_each_player_not_bot(dude, i)// ACEBOT_ADD
+			for_each_player(dude, i)
 			{
 				dude->client->resp.vote = 0;
 				count++;
@@ -2794,7 +2789,7 @@ void Cmd_Toggle_Spec_f(edict_t *ent)
 			{
 				int		i;
 				edict_t	*dood;
-				for_each_player_not_bot(dood, i)// ACEBOT_ADD
+				for_each_player(dood, i)
 				{
 					if (dood->client->pers.spectator == SPECTATING && !dood->client->pers.admin && !dood->client->pers.rconx[0])
 					{
@@ -3368,11 +3363,9 @@ void ClientCommand (edict_t *ent)
 	cmd = gi.argv(0);
 
 	if (!strncmp(cmd, cmd_check, 3))
-
 	{
 		int argc = gi.argc();
 		if (!cmd[3])
-
 		{
 			// $m_pitch $antilag
 			float v = atof(gi.argv(1));
@@ -3392,8 +3385,12 @@ void ClientCommand (edict_t *ent)
 		{
 #ifndef HYPODEBUG //remove mm kick commands
 			int c = atoi(cmd + 3);
+			char *buf = gi.args(); //HYPODEBUG	
+
 			if (c != ent->client->resp.checked)
+			{
 				return;
+			}
 			if (c & 1)
 			{
 				// $vid_gamma $gl_picmip $intensity $gl_maxtexsize
@@ -3421,16 +3418,20 @@ void ClientCommand (edict_t *ent)
 							KICKENT(ent, "%s is being kicked for using a lighting cheat!\n");
 						}
 						else
-				{
-					KICKENT(ent, "%s is being kicked for using a texture cheat!\n");
-				}
+						{
+							KICKENT(ent, "%s is being kicked for using a texture cheat!\n");
+						}
 					}
 				}
 			}
 			else
 			{
 				// $gl_clear $r_showbbox $gl_polyblend $r_debug_lighting
-				if (argc != 5 || atof(gi.argv(2)) != 0)
+				if (argc != 5)
+				{
+					KICKENT(ent, "%s is being kicked for invalid response!\n");
+				}
+				else if (atof(gi.argv(2)) != 0)
 				{
 					KICKENT(ent, "%s is being kicked for using a cheat!\n");
 				}
@@ -3681,7 +3682,6 @@ void ClientCommand (edict_t *ent)
 
 	else if (Q_stricmp (cmd, "resetserver") == 0)
 		Cmd_ResetServer_f(ent);
-
 	else if (Q_stricmp (cmd, "settimelimit") == 0)
 		Cmd_SetTimeLimit_f (ent, gi.argv (1));
 	else if (Q_stricmp (cmd, "setidletime") == 0)

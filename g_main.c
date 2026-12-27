@@ -68,11 +68,15 @@ cvar_t *sv_bot_allow_add;
 cvar_t *sv_bot_allow_skill;
 cvar_t *sv_bot_max;
 cvar_t *sv_bot_max_players;
+cvar_t *sv_bot_restore_team; //todo:
+cvar_t *sv_bot_auto_team;
+
 cvar_t *sv_hitmen;
 cvar_t *sv_hook; //add hypov8
 // ACEBOT_END
 
 cvar_t *sv_keeppistol;//add hypov8
+
 cvar_t	*sv_rollspeed;
 cvar_t	*sv_rollangle;
 cvar_t	*gun_x;
@@ -423,23 +427,7 @@ void CheckDMRules (void)
 		return;
 
 // ACEBOT_ADD
-	if (!level.bots_spawned)
-	{
-		int		count = 0;
-		edict_t	*doot;
-
-		//hypov8 allows to add 1 bot and rest will join. with no players
-		for_each_player_inc_bot(doot, i)
-		count++;
-
-		if (count)		
-		{
-			//ACEND_InitNodes();
-			//ACEND_LoadNodes();
-			ACESP_LoadBots();
-			level.bots_spawned = true;
-		}
-	}
+	ACESP_CheckSpawnBots();
 // ACEBOT_END
 
 	if (level.framenum - level.lastactive == 600)
@@ -521,7 +509,7 @@ void ExitLevel (void)
 	char	command [256];
 	int		count = 0;
 
-	for_each_player_not_bot(ent, i) // ACEBOT_ADD
+	for_each_player(ent, i)
 	{
 		count++;
 	}
@@ -826,7 +814,7 @@ void G_RunFrame (void)
 		int		i, count = 0;
 		edict_t *player;
 
-		for_each_player_not_bot(player, i)// ACEBOT_ADD
+		for_each_player(player, i)
 			count++;
 
 
@@ -888,4 +876,5 @@ void G_RunFrame (void)
 
 	if (!(level.framenum % 10))
 		UpdateTime();
+
 }

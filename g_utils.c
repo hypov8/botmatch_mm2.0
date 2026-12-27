@@ -478,7 +478,7 @@ void G_FreeEdict (edict_t *ed)
 
 	// HYPOV8_ADD allready unlinked!!! kpded2 caught error from  droptofloor()
 	if (ed->area.prev) //!(ed->area.next == NULL && ed->area.prev == NULL)
-	gi.unlinkentity (ed);		// unlink from world
+		gi.unlinkentity (ed);		// unlink from world
 
 	if ((ed - g_edicts) <= ((int)maxclients->value + BODY_QUEUE_SIZE))
 	{

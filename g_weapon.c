@@ -160,7 +160,7 @@ static void fire_lead (edict_t *self, vec3_t start, vec3_t aimdir, int damage, i
 		// END JOSEPH
 
 // ACEBOT_ADD
-		if (level.bot_debug_mode)
+		if (game.bot_debug_mode)
 		{
 			if (self->acebot.is_bot)
 			{

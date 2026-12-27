@@ -2,13 +2,12 @@
 #include "g_local.h"
 #include "g_func.h"
 
-#ifdef _WIN32
+
 cvar_t	*nav_dynamic;
 cvar_t	*nav_debug;
 cvar_t	*nav_optimize;
-
 cvar_t	*nav_aipath;
-#endif
+
 
 /*
 =========================================================
@@ -1858,8 +1857,9 @@ void SP_func_door(edict_t *ent)
 		ent->s.renderfx2 |= RF2_SURF_ALPHA;
 //ACEBOT_ADD
 	if (1)//enable_bots
-		ent->spawnflags |= 2;
-	if (ent->targetname && ent->targetname[0])
+		ent->spawnflags |= 2; //force auto open
+	if (ent->targetname && ent->targetname[0]
+		&& strcmp(ent->targetname, "-1"))//ignore doors that cant open
 	{
 		//ent->targetname = "";
 		ent->think = Think_SpawnDoorTrigger;
@@ -2019,7 +2019,7 @@ void SP_func_door_rotating (edict_t *ent)
 
 //ACEBOT_ADD
 	if (1)//enable_bots
-		ent->spawnflags |= 2;
+		ent->spawnflags |= 2; //auto open
 	else
 //ACEBOT_END
 

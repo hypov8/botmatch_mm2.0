@@ -463,7 +463,7 @@ spawn_t	spawns[] = {
 // Ridah, done.
 
 	{"cast_runt", SP_cast_runt},
-	{"cast_bum_sit", SP_cast_bum_sit},
+*/	{"cast_bum_sit", SP_cast_bum_sit},/*
 	{"cast_shorty", SP_cast_shorty},
 	{"cast_whore", SP_cast_whore},
 
@@ -770,7 +770,6 @@ void ED_CallSpawn (edict_t *ent)
 	if (!strcmp(ent->classname, "hmg_mod_colling"))
 		ent->classname = "hmg_mod_cooling";
 
-
 #if  HYPODEBUG_CROWBAR //test bot aim per weapon
 	if (strncmp(ent->classname, "weapon_", 7) == 0)
 		ent->classname = "weapon_crowbar"; 
@@ -810,6 +809,15 @@ void ED_CallSpawn (edict_t *ent)
 		{	// found it
 	
 			s->spawn (ent);
+
+//ace 
+			if (props->value && strncmp(ent->classname, "props", 5) == 0)
+			{
+				gi.unlinkentity (ent);
+				ent->solid = SOLID_NOT; //can cause issue with bots. surround with brush if needed
+				//ent->svflags &= ~SVF_PROP;
+				gi.linkentity (ent);
+			}
 
 			// Special light
 			if ((ent->lightit > 0) && (ent->lightit < 32) && (!(ent->s.renderfx2&31)))
@@ -1271,7 +1279,9 @@ void SpawnEntities (char *mapname, char *entities, char *spawnpoint)
 				}
 			}
 			//end bot map fixes
+// ACEBOT_END
 
+// HYPOV8_ADD
 			//davs_room
 			else if (!Q_stricmp(level.mapname, "davs_room")) //add hypov8
 			{
@@ -1285,16 +1295,10 @@ void SpawnEntities (char *mapname, char *entities, char *spawnpoint)
 				if (!strcmp(ent->classname, "junior"))
 				{
 					//ent->health += 800;
-					ent->light_level+= 500;
+					ent->light_level += 500;
 				}
 			}
-			else if (! level.bot_mapFix && (!Q_stricmp(level.mapname, "kpdm3")||!Q_stricmp(level.mapname, "kpdm4"))) //add hypov8
-			{
-				level.bot_mapFix = 1;
-			}
-
-
-// ACEBOT_END
+// HYPOV8_END
 
 			if (!strcmp(ent->classname, "info_player_deathmatch"))
 			{
@@ -1555,6 +1559,9 @@ void SpawnEntities (char *mapname, char *entities, char *spawnpoint)
 			}
 		}
 	}
+// ACEBOT_ADD
+	ACEIT_InitClassnameToIndex();
+// ACEBOT_END
 }
 
 
@@ -1809,12 +1816,15 @@ Only used for the world.
 */
 void SP_worldspawn (edict_t *ent)
 {
+
+#if 0 //load SP maps
 	// Ridah, don't allow deathmatching in single player maps
 	if (ent->count && deathmatch_value)
 	{
 		gi.error("\nCannot play this map in DEATHMATCH mode.\n");
 		return;
 	}
+#endif
 
 	// Ridah, so we can init soundindex's for voice_table's
 	gameinc++;

@@ -64,11 +64,12 @@
     <LinkIncremental>false</LinkIncremental>
     <IgnoreImportLibrary>false</IgnoreImportLibrary>
     <TargetName>$(ProjectName)</TargetName>
+    <TargetExt>.dll</TargetExt>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug Lan|Win32'">
     <OutDir>.\Debug\bin\</OutDir>
     <IntDir>.\Debug\</IntDir>
-    <LinkIncremental>false</LinkIncremental>
+    <LinkIncremental>true</LinkIncremental>
     <IgnoreImportLibrary>false</IgnoreImportLibrary>
     <TargetName>$(ProjectName)</TargetName>
   </PropertyGroup>
@@ -132,7 +133,7 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug Ded2|Win32'">
     <ClCompile>
-      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
       <InlineFunctionExpansion>Default</InlineFunctionExpansion>
       <StringPooling>true</StringPooling>
       <FunctionLevelLinking>true</FunctionLevelLinking>
@@ -188,12 +189,13 @@
       </Command>
     </PreLinkEvent>
     <PostBuildEvent>
-      <Command>xcopy /y /d "$(TargetPath)" "D:\Kingpin\botmatch\"</Command>
+      <Command>xcopy /y /d "$(TargetPath)" "D:\Kingpin\botmatch\"
+xcopy /y /d "$(OutDir)$(ProjectName).pdb" "D:\Kingpin\botmatch\"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug Lan|Win32'">
     <ClCompile>
-      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
       <InlineFunctionExpansion>Default</InlineFunctionExpansion>
       <StringPooling>false</StringPooling>
       <FunctionLevelLinking>false</FunctionLevelLinking>
@@ -208,6 +210,7 @@
       <AdditionalIncludeDirectories>
       </AdditionalIncludeDirectories>
       <CompileAs>Default</CompileAs>
+      <DebugInformationFormat>EditAndContinue</DebugInformationFormat>
     </ClCompile>
     <Midl>
       <SuppressStartupBanner>true</SuppressStartupBanner>
@@ -242,6 +245,9 @@
       <AssemblyDebug>true</AssemblyDebug>
       <MinimumRequiredVersion>
       </MinimumRequiredVersion>
+      <OptimizeReferences>false</OptimizeReferences>
+      <LinkTimeCodeGeneration>Default</LinkTimeCodeGeneration>
+      <AdditionalOptions>/opt:nolbr %(AdditionalOptions)</AdditionalOptions>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /y /d "$(TargetPath)" "D:\Kingpin\botmatch\"</Command>
@@ -255,6 +261,7 @@
     <ClCompile Include="..\acesrc\acebot_movement.c" />
     <ClCompile Include="..\acesrc\acebot_nodes.c" />
     <ClCompile Include="..\acesrc\acebot_spawn.c" />
+    <ClCompile Include="..\ai_bum_sit.c" />
     <ClCompile Include="..\file.c" />
     <ClCompile Include="..\g_ai.c" />
     <ClCompile Include="..\g_cast.c" />
@@ -297,6 +304,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\acesrc\acebot.h" />
+    <ClInclude Include="..\ai_bum_sit.h" />
     <ClInclude Include="..\file.h" />
     <ClInclude Include="..\game.h" />
     <ClInclude Include="..\g_ai.h" />

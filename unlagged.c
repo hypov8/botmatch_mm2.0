@@ -102,9 +102,10 @@ static void TimeShiftLerp( float frac, vec3_t start, vec3_t end, vec3_t result )
 G_TimeShiftClient
 
 Move a client back to where he was at the specified "time"
+hypov8 remove static
 =================
 */
-static void G_TimeShiftClient( edict_t *ent, int time ) {
+/*static*/ void G_TimeShiftClient( edict_t *ent, int time ) {
 	int		j, k;
 
 	// find two entries in the history whose times sandwich "time"

@@ -4,8 +4,17 @@
 #include <sys/stat.h>
 
 #ifdef _WIN32
-#define stat _stati64 // present in msvcrt.dll
+	//#include <windows.h>
+	#include <direct.h>
+	#define mkdir(dir, mode) _mkdir(dir)
+
+	#define stat _stati64 // present in msvcrt.dll
+	#include <io.h>
+	#define access(a,b) _access(a,b)
+#else
+	#include <unistd.h>
 #endif
+
 
 #define		MAX_STRING_LENGTH	100
 #define		ADD_MOTD_LINE			3
@@ -366,8 +375,8 @@ skiprconx:
 	if (!map_list_filename[0])
 		strcpy(map_list_filename, g_mapcycle_file->string);
 	if (map_list_filename[0])
-{
-	char	map[32], map2[32];
+	{
+		char	map[32], map2[32];
 		static time_t lasttime = 0;
 		if (!lasttime)
 			num_maps = 0;
@@ -376,7 +385,7 @@ skiprconx:
 			goto skipmaps;
 		lasttime = st.st_mtime;
 
-	num_maps = 0;
+		num_maps = 0;
 
 		infile = fopen(va("%s/%s", dir, map_list_filename), "r");
 		if (infile != NULL)
@@ -388,14 +397,14 @@ skiprconx:
 					continue;
 
 				c = sscanf(buffer, "%s %s", map, map2);
-						if (c == 2 && map[0]>='1' && map[0]<='9') // old map list with rank included?
-							strncpy(maplist[num_maps], map2, sizeof(maplist[num_maps]) - 1);
-						else if (c)
+				if (c == 2 && map[0]>='1' && map[0]<='9') // old map list with rank included?
+					strncpy(maplist[num_maps], map2, sizeof(maplist[num_maps]) - 1);
+				else if (c)
 					strncpy(maplist[num_maps], map, sizeof(maplist[num_maps]) - 1);
 				else
 					continue;
 				kp_strlwr(maplist[num_maps]); // prevent MAX_GLTEXTURES errors caused by uppercase letters in the map vote pic names
-						if (!file_exist(va("maps/%s.bsp", maplist[num_maps])))
+				if (!file_exist(va("maps/%s.bsp", maplist[num_maps])))
 				{
 					if (kpded2)
 					{
@@ -422,27 +431,44 @@ skipmaps:
 	return true;
 }
 
-#ifdef _WIN32
-#include <io.h>
-#define access(a,b) _access(a,b)
-#else
-#include <unistd.h>
-#endif
+int folder_exist_in_mod(const char *file)
+{
+	char	buf[MAX_QPATH];
+	cvar_t	*game_dir = gi.cvar("game", "", 0);
+
+	if (game_dir->string[0])
+	{
+		Com_sprintf(buf, sizeof(buf), "%s/%s/", game_dir->string, file);
+		if (!access(buf, 0))
+			return true;
+	}
+	return false;
+}
 
 int file_exist(const char *file)
 {
 	char	buf[MAX_QPATH];
 	cvar_t	*game_dir = gi.cvar("game", "", 0);
-	if (game_dir->string[0])
+
+	if (game_dir->string[0]) // ? game_dir->string : "main";
 	{
 		Com_sprintf(buf, sizeof(buf), "%s/%s", game_dir->string, file);
-		if (!access(buf, 4)) return true;
+		if (!access(buf, 4))
+			return true;
 	}
 	Com_sprintf(buf, sizeof(buf), "main/%s", file);
-	if (!access(buf, 4)) return true;
+	if (!access(buf, 4))
+		return true;
 	// assume kpdm1-5 and team_pv/rc/sr are available if pak0.pak exists
 	if (!Q_stricmp(file,"maps/kpdm1.bsp") || !Q_stricmp(file,"maps/kpdm2.bsp") || !Q_stricmp(file,"maps/kpdm3.bsp") || !Q_stricmp(file,"maps/kpdm4.bsp") || !Q_stricmp(file,"maps/kpdm5.bsp")
 			|| !Q_stricmp(file,"maps/team_pv.bsp") || !Q_stricmp(file,"maps/teamp_rc.bsp") || !Q_stricmp(file,"maps/team_sr.bsp"))
 		return !access("main/pak0.pak", 4);
+
 	return false;
+}
+
+int Sys_Mkdir (char *path)
+{
+	return mkdir (path, 0755);
+
 }

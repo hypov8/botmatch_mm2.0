@@ -995,7 +995,7 @@ void hm_KilledCheckHealthIncrease(edict_t* attacker)
 */
 void Hm_LoadMOTD( void )
 	{
-#if 0 //hypov8 disables
+#if 0 //hypov8 disabled
 
 	FILE	*motd_file;
 	char	line[80];
@@ -1047,7 +1047,7 @@ void LoadHitmenWorldIni( void )
 	FILE	*f;
 	cvar_t	*game_dir;
 	int		IniOption = 0, Processed = 0;
-	char	Buffer[256], filename[256];
+	char	Buffer[256], filename[256], *dir;
 	char	*VariableName = NULL, *VariableValue = NULL;
 	static	qboolean	AlreadyRead = false;
 
@@ -1056,8 +1056,9 @@ void LoadHitmenWorldIni( void )
 		return;
 
 	game_dir = gi.cvar ("game", "", 0);
+	dir = game_dir->string[0] ? game_dir->string : "main";
 
-	Com_sprintf(filename, sizeof(filename), "./%s/%s", game_dir->string, HM_INI_FILE);
+	Com_sprintf(filename, sizeof(filename), "./%s/%s", dir, HM_INI_FILE);
 
 
 	// open the *.ini file

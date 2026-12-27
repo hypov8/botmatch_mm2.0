@@ -13,6 +13,8 @@
 //
 ///////////////////////////////////////////////////////////
 
+#if 0
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -298,3 +300,38 @@ int main(int argc, char *argv[])
 	return EXIT_SUCCESS;
 }
 */
+
+#endif
+
+
+#include "../g_local.h"
+
+int ACECOMP_RLE_Compress(const short *input, int row_size, RLENode *output) 
+{
+	int index = 0;
+	int i;
+
+	for (i = 0; i < row_size; i++) 
+	{
+		if (i == 0 || input[i] != input[i - 1]) // New value or at the first element 
+		{
+			output[index].value = input[i];
+			output[index].count = 1;
+			index++;
+		}
+		else // Same as previous value
+		{
+			if (output[index - 1].count < 255) { // Ensure we don't exceed the byte limit
+				output[index - 1].count++;
+			}
+			else
+			{
+				output[index].value = input[i];
+				output[index].count = 1;
+				index++;
+			}
+		}
+	}
+	return index; // Return number of compressed nodes
+}
+

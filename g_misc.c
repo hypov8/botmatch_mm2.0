@@ -843,6 +843,12 @@ void AddLightSource(edict_t *self)
 		return;
 	}
 
+	if (VectorCompare(self->rotate, vec3_origin))
+	{
+		gi.dprintf("light color not set at %s, discarding\n", vtos(self->s.origin));
+		return;
+	}
+
 	if (self->dmg_radius <= 0.0)
 		self->dmg_radius = 1.0;
 
@@ -1859,7 +1865,7 @@ void func_explosive_spawn (edict_t *self, edict_t *other, edict_t *activator)
 
 void SP_func_explosive (edict_t *self)
 {
-	if (deathmatch_value && !props->value) //hypov8 disable for bots
+	if (deathmatch_value && !props->value)
 	{	// auto-remove for deathmatch
 		G_FreeEdict (self);
 		return;

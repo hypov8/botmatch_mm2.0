@@ -101,7 +101,7 @@ static qboolean ACEMV_CanMove(edict_t *self, int direction)
 	
 	if(tr.fraction > 0.3 && tr.fraction != 1 || tr.contents & (CONTENTS_LAVA|CONTENTS_SLIME))
 	{
-		//if(level.bot_debug_mode)
+		//if(game.bot_debug_mode)
 		//	debug_printf("%s: move blocked\n",self->client->pers.netname); //hypov8 disabled debug
 		return false;	
 	}
@@ -165,6 +165,100 @@ static qboolean ACEMV_CanMove_Simple(edict_t *self, int direction)
 
 static void ACEMV_ChangeBotAngle(edict_t *ent);
 
+qboolean ACEMV_MoveAroundPlayer(edict_t *self, usercmd_t *ucmd)
+{
+	qboolean isPlayer = FALSE;
+	trace_t tr_monster;
+	vec3_t  forward, right, dir, offset, focalpoint;
+
+
+	if (self->acebot.moveDirVel > 15)
+		return false; //not resolved
+
+	VectorCopy(self->s.angles, dir);
+	dir[2] = 0.0f;
+
+	AngleVectors(dir, forward, right, NULL);
+	VectorSet(offset, 24, 0, 0); // focalpoint 
+	G_ProjectSource(self->s.origin, offset, forward, right, focalpoint);
+	tr_monster = gi.trace(self->s.origin, self->mins, self->maxs, focalpoint, self, CONTENTS_MONSTER);//MASK_BOT_SOLID_FENCE_MON
+
+	if (tr_monster.fraction != 1.0f 
+		&& tr_monster.ent->client 
+		&& tr_monster.ent->client->ps.pmove.pm_type == PM_NORMAL)
+	{
+		isPlayer = TRUE;
+	}
+
+	if (isPlayer) //hypo make sure there not in noclip/dead etc
+	{
+		int i;
+		vec3_t forward2, right2;
+		vec3_t offset2, end2;
+		vec3_t angles2;
+		int ran1 = rand() % 2;
+		int side;
+
+		for (i = 0; i < 2; i++)
+		{
+			VectorCopy(self->s.angles, angles2);
+
+			side = (ran1 + i) % 2;
+			switch (side)
+			{
+				case 0:
+					if (!ACEMV_CanMove_Simple(self, MOVE_LEFT))
+						continue;
+					angles2[1] += 90;//turn left
+					break;
+				case 1:
+					if (!ACEMV_CanMove_Simple(self, MOVE_RIGHT))
+						continue;
+					angles2[1] -= 90;//turn right
+					break;
+				default:
+					break;
+			}
+
+			AngleVectors(angles2, forward2, right2, NULL);
+			VectorSet(offset2, 36, 0, 0);
+			G_ProjectSource(self->s.origin, offset2, forward2, right2, end2);
+			tr_monster = gi.trace(self->s.origin, NULL, NULL, end2, self, MASK_BOT_SOLID_FENCE_MON);
+
+			if (tr_monster.fraction == 1.0f)
+			{
+				if (side == 0) //left
+				{
+					if (self->acebot.dodge_time < level.framenum)
+					{
+						self->acebot.dodge_time = level.framenum + 2;
+						self->s.angles[1] += 45;
+						ucmd->sidemove = -BOT_SIDE_VEL;
+						self->acebot.dodge_dir = MOVE_LEFT;
+					}
+				}
+				else //right
+				{
+					if (self->acebot.dodge_time < level.framenum)
+					{
+						self->acebot.dodge_time = level.framenum + 2;
+						self->s.angles[1] -= 45;
+						ucmd->sidemove = BOT_SIDE_VEL;
+						self->acebot.dodge_dir = MOVE_RIGHT;
+					}
+				}
+				ucmd->forwardmove = BOT_FORWARD_VEL;
+				//ACEMV_ChangeBotAngle(self);
+#if  0 // HYPODEBUG
+				gi.dprintf("bot dodge player dir: %i\n", side);
+#endif
+				return true; //resolved
+			}
+		}
+	}
+	return false;  //not resolved
+}
+
 ///////////////////////////////////////////////////////////////////////
 // Handle special cases of crouch/jump
 //
@@ -176,7 +270,7 @@ static qboolean ACEMV_SpecialMove(edict_t *self, usercmd_t *ucmd)
 //	int isStep;
 	vec3_t dir,forward,right,start,end,offset/*, step*/;
 	vec3_t bboxTop, tmpStart, tmpEnd;
-	trace_t tr, tr_monster/*, tr_step*/; 
+	trace_t tr/*, tr_monster, tr_step*/; 
 
 
 	//vec3_t ladderMin = { -16, -16, -32 };
@@ -184,7 +278,6 @@ static qboolean ACEMV_SpecialMove(edict_t *self, usercmd_t *ucmd)
 	
 	if (self->acebot.dodge_time >= level.framenum)
 	{
-
 		if (self->acebot.dodge_dir == MOVE_LEFT && ACEMV_CanMove_Simple(self, MOVE_LEFT))
 		{
 			ucmd->forwardmove = BOT_FORWARD_VEL;
@@ -206,7 +299,7 @@ static qboolean ACEMV_SpecialMove(edict_t *self, usercmd_t *ucmd)
 	}
 
 	//add hypov8 check node ontop of crates
-	if (self->acebot.node_next > INVALID && self->acebot.state == BOTSTATE_MOVE)
+	if (self->acebot.node_next > BOTNODE_INVALID && self->acebot.state == BOTSTATE_MOVE)
 	{
 		vec_t jump_height = (nodes[self->acebot.node_next].origin[2] - 8) - self->s.origin[2];
 
@@ -279,63 +372,13 @@ static qboolean ACEMV_SpecialMove(edict_t *self, usercmd_t *ucmd)
 	//start[2] += 18; // so they are not jumping all the time
 	//end[2] += 18;
 	tr = gi.trace(start, self->mins, self->maxs, end, self, MASK_BOT_SOLID_FENCE |CONTENTS_LADDER);
-	tr_monster = gi.trace(self->s.origin, self->mins, self->maxs, end, self, MASK_BOT_SOLID_FENCE_MON);
 
-#if 1
-	//hypo check if a player is stoping bot
-	if ((tr_monster.contents & CONTENTS_MONSTER 
-		|| strcmp(tr_monster.ent->classname, "player") == 0 
-		|| strcmp(tr_monster.ent->classname, "bot") == 0)
-		&& tr.fraction == 1
-		&& tr_monster.fraction != 1
-		/*&& self->acebot.dodge_time < level.framenum*/ )
-		{
-			int i;
-			vec3_t  angles2;
-			qboolean canGoLeft = false;
-			qboolean canGoRight = false;
-
-			if (ACEMV_CanMove_Simple(self, MOVE_LEFT))	canGoLeft = true;
-			if (ACEMV_CanMove_Simple(self, MOVE_RIGHT))	canGoRight = true;
-			
-			for (i = 0; i<2; i++)
-			{
-				VectorCopy(self->s.angles, angles2);
-				if (i == 0)
-					if (canGoLeft == true)
-						angles2[1] += 90;//MOVE_LEFT
-					else
-						continue; // angles2[1] -= 90; //MOVE_RIGHT
-				else
-					if(canGoRight == true)
-						angles2[1] -= 90; //MOVE_RIGHT
-					else
-						continue; // angles2[1] += 90;//MOVE_LEFT
-
-				if (i == 0)
-				{
-					self->acebot.dodge_time = level.framenum+5;
-					self->acebot.dodge_dir = MOVE_LEFT;
-					self->s.angles[1] += 45;
-					ucmd->forwardmove = BOT_FORWARD_VEL;
-					ucmd->sidemove = -BOT_SIDE_VEL;
-					ACEMV_ChangeBotAngle(self);
-					return true;
-				}
-				else
-				{
-					self->acebot.dodge_time = level.framenum +5;
-					self->acebot.dodge_dir = MOVE_RIGHT;
-					self->s.angles[1] -= 45;
-					ucmd->forwardmove = BOT_FORWARD_VEL;
-					ucmd->sidemove = BOT_SIDE_VEL;
-					ACEMV_ChangeBotAngle(self);
-					return true;
-				}
-			}
-
-		}
-#endif
+	//no wall, check if a player is stoping bot
+	if (tr.fraction == 1.0f)
+	{
+		if (ACEMV_MoveAroundPlayer(self, ucmd))
+			return true;
+	}
 
 		//////////////////////////
 		// Check for ladder    //
@@ -369,7 +412,8 @@ static qboolean ACEMV_SpecialMove(edict_t *self, usercmd_t *ucmd)
 				dist = jumpD[i];
 				AngleVectors(self->s.angles, forward, NULL, NULL);
 				VectorScale(forward, dist, self->velocity);
-				if (self->groundentity){//hypov8 todo: water
+				if (self->groundentity)
+				{	//hypov8 todo: water
 					self->velocity[2] += BOT_JUMP_VEL* (dist/60);
 					if (self->velocity[2] > BOT_JUMP_VEL)	
 						self->velocity[2] = BOT_JUMP_VEL;
@@ -464,22 +508,71 @@ static void ACEMV_ChangeBotAngle(edict_t *ent)
 	float	speed;
 	vec3_t  ideal_angle;
 	float turnSpeedMultiplyer = 1.0f; //slow down turn speed if far from node
+	edict_t *movetarget = ent->movetarget;
+	edict_t *enemy;
 
-	//slow down bot turn speed if node is far away
-	if (ent->acebot.node_next != INVALID && nodes[ent->acebot.node_next].type == NODE_NORMAL)
+	enemy = ent->enemy;
+
+	//alter turn speed near nodes.
+	if (ent->acebot.state == BOTSTATE_MOVE 
+		&& movetarget == NULL 
+		&& ent->acebot.node_current != BOTNODE_INVALID
+		&& ent->acebot.node_next != BOTNODE_INVALID 
+		&& nodes[ent->acebot.node_next].type == NODE_NORMAL)
 	{
-		float v = VectorDistanceFlat(ent->acebot.move_vector, vec3_origin);
-		if (v <= 48) 
-			turnSpeedMultiplyer = 1.0;
-		else if (v > 88)
-			turnSpeedMultiplyer = 0.40f;
+		float distBack  = VectorDistanceFlat(ent->s.origin, nodes[ent->acebot.node_current].origin);
+		float distFront = VectorDistanceFlat(ent->s.origin, nodes[ent->acebot.node_next].origin);
+
+		if (distBack < distFront)
+		{
+			if (distBack < 80.0f)
+			{
+				distBack = (distBack / 80.0f);
+				turnSpeedMultiplyer = (distBack*0.5f) +0.5f; //0.5 to 1.0
+			}
+		}
 		else
 		{
-			v = ( v - 48 ) / ( 88 - 48 );
-			turnSpeedMultiplyer = 1.0f - (v * 0.40f); //0.4 to 1.0
+			;
 		}
+#if 0
+		//start turning towards node ahead of us
+		if (ent->acebot.state == BOTSTATE_MOVE && ent->movetarget == NULL && ent->acebot.node_next != ent->acebot.node_goal)
+		{
+			short nodeNext2 = ACEND_GetNextNode(ent->acebot.node_next, ent->acebot.node_goal);
+			if (nodeNext2 != INVALID)
+			{
+				vec3_t newDir;
+				float factor;
+				float v = VectorDistanceFlat(ent->s.origin, nodes[ent->acebot.node_next].origin);
+				if (v > 88)
+					factor = 0.0f;
+				else
+				{
+					v = (v / 88);
+					factor = 1.0f - v; //0.0 to 1.0
+				}
+
+				VectorSubtract(nodes[nodeNext2].origin, nodes[ent->acebot.node_next].origin, newDir);
+				VectorMA(ent->acebot.move_vector, factor, newDir, ent->acebot.move_vector);
+			}
+		}
+		else
+		{
+			float v = VectorDistanceFlat(ent->acebot.move_vector, vec3_origin);
+			if (v <= 48)
+				turnSpeedMultiplyer = 1.0;
+			else if (v > 88)
+				turnSpeedMultiplyer = 0.40f;
+			else
+			{
+				v = (v - 48) / (88 - 48);
+				turnSpeedMultiplyer = 1.0f - (v * 0.60f); //0.4 to 1.0
+			}
+		}
+#endif
 	}
-	else if (ent->acebot.node_next == INVALID && ent->enemy && ent->acebot.enemyID < 1)
+	else if (ent->acebot.node_next == BOTNODE_INVALID && enemy && !ent->acebot.enemyID)
 	{
 		float skill = ent->acebot.botSkillCalculated * 0.5; //0 to 2.0
 		turnSpeedMultiplyer = skill + .15;
@@ -576,7 +669,7 @@ static int ACEMV_CheckLavaAndSky(edict_t *self) //add normal falling edges
 
 
 	trace = gi.trace(self->s.origin, minx2, maxx2, wall, self, MASK_BOT_SOLID_FENCE);
-	if (trace.fraction != 1)
+	if (trace.fraction != 1.0f)
 		return false; // must b hitting wall, return didnot resolve
 
 
@@ -590,15 +683,15 @@ static int ACEMV_CheckLavaAndSky(edict_t *self) //add normal falling edges
 	if (trace.contents & (CONTENTS_LAVA | CONTENTS_SLIME))
 	{
 		if (ACEMV_CanMove_Simple(self, MOVE_LEFT)){
-			self->s.angles[YAW] += 90;
+			self->s.angles[YAW] = anglemod(self->s.angles[YAW] + 90);
 			return true; //return resolved move
 		}
 		else if (ACEMV_CanMove_Simple(self, MOVE_RIGHT)){
-			self->s.angles[YAW] -= 90;
+			self->s.angles[YAW] = anglemod(self->s.angles[YAW] - 90);
 			return true; //return resolved move
 		}
 		else if (ACEMV_CanMove_Simple(self, MOVE_BACK)){
-			self->s.angles[YAW] -= 180;
+			self->s.angles[YAW] = anglemod(self->s.angles[YAW] + 180);
 			return true; //return resolved move
 		}
 		return 2; //cant move
@@ -606,15 +699,15 @@ static int ACEMV_CheckLavaAndSky(edict_t *self) //add normal falling edges
 	else if ((trace.surface->flags & SURF_SKY) && !trace.startsolid)
 	{
 		if (ACEMV_CanMove_Simple(self, MOVE_LEFT)){
-			self->s.angles[YAW] += 90;
+			self->s.angles[YAW] = anglemod(self->s.angles[YAW] + 90);
 			return true; //return resolved move
 		}
 		else if (ACEMV_CanMove_Simple(self, MOVE_RIGHT)){
-			self->s.angles[YAW] -= 90;
+			self->s.angles[YAW] = anglemod(self->s.angles[YAW] - 90);
 			return true; //return resolved move
 		}
 		else if (ACEMV_CanMove_Simple(self, MOVE_BACK)){ //add hypo fail if all sky
-			self->s.angles[YAW] -= 180;
+			self->s.angles[YAW] = anglemod(self->s.angles[YAW] + 180);
 			return true; //return resolved move
 		}
 		return 2; //cant move
@@ -635,14 +728,14 @@ static int ACEMV_CheckLavaAndSky(edict_t *self) //add normal falling edges
 ///////////////////////////////////////////////////////////////////////
 static qboolean ACEMV_CheckEyes_Wander(edict_t *self, usercmd_t *ucmd)
 {
-	vec3_t  forward, right;
+	vec3_t  forward, right, vecForward;
 	vec3_t  leftstart, rightstart, focalpoint;
 	vec3_t  upstart, upend;
-	vec3_t  dir, offset;
+	vec3_t  dir, offset = {36, 0, 4};
 	vec3_t	minx = { -16, -16, -24 };	//set new bb size, allow some errors from not walking totaly straight
 	vec3_t	maxx = { 16, 16, 48 };
-	qboolean isPlayerInfront = 0;
-	trace_t traceFront, tr_monster, traceRight, traceLeft;
+	//qboolean isPlayerInfront = 0;
+	trace_t traceFront, traceRight, traceLeft;
 
 	//set crouch if needed
 	maxx[2] = self->maxs[2];
@@ -650,12 +743,13 @@ static qboolean ACEMV_CheckEyes_Wander(edict_t *self, usercmd_t *ucmd)
 	// Get current angle and set up "eyes"
 	VectorCopy(self->s.angles, dir);
 	AngleVectors(dir, forward, right, NULL);
+	VectorCopy(forward, vecForward);
 
 	// Let them move to targets by walls
-	if (!self->movetarget && self->acebot.uTurnTime < level.framenum)
-		VectorSet(offset, 200, 0, 4); // focalpoint 
-	else
-		VectorSet(offset, 36, 0, 4); // focalpoint 
+	if (!self->movetarget && 
+		(self->acebot.uTurnTime < level.framenum || self->acebot.dodge_time < level.framenum))
+		offset[0] = 200; // focalpoint 
+
 
 	// Check from self to focalpoint
 	G_ProjectSource(self->s.origin, offset, forward, right, focalpoint);
@@ -663,77 +757,24 @@ static qboolean ACEMV_CheckEyes_Wander(edict_t *self, usercmd_t *ucmd)
 
 
 #if 1 //hypo check if a player is stoping bot
-	tr_monster = gi.trace(self->s.origin, self->mins, self->maxs, upend, self, MASK_BOT_SOLID_FENCE_MON);
 
-	if ((tr_monster.contents & CONTENTS_MONSTER
-		|| strcmp(tr_monster.ent->classname, "player") == 0
-		|| strcmp(tr_monster.ent->classname, "bot") == 0)
-		&& traceFront.fraction == 1
-		&& tr_monster.fraction != 1
-		/*&& self->acebot.dodge_time < level.framenum*/)
+	//not blocked, check if blocked by player/entity
+	if (traceFront.fraction == 1.0f /*&& tr_monster.fraction != 1.0f*/) /*&& self->acebot.dodge_time < level.framenum*/
 	{
-		if (tr_monster.ent->client && tr_monster.ent->client->ps.pmove.pm_type == PM_NORMAL) //hypo make sure there not in noclip/dead etc
-		{
-			int i;
-			vec3_t forward2, right2;
-			vec3_t offset2, end2;
-			vec3_t angles2;
-			trace_t tr_sides;
+		if (ACEMV_MoveAroundPlayer(self, ucmd))
+			return true;
 
-			for (i = 0; i < 2; i++)
-			{
-				VectorCopy(self->s.angles, angles2);
-				if (i == 0 && ACEMV_CanMove_Simple(self, MOVE_LEFT))
-					angles2[1] += 90;//MOVE_LEFT
-				else
-					angles2[1] -= 90; //MOVE_RIGHT
-
-				AngleVectors(angles2, forward2, right2, NULL);
-				VectorSet(offset2, 36, 0, 0);
-				G_ProjectSource(self->s.origin, offset2, forward2, right2, end2);
-
-				tr_sides = gi.trace(self->s.origin, NULL, NULL, end2, self, MASK_BOT_SOLID_FENCE_MON);
-
-				if (tr_sides.fraction == 1)
-				{
-					if (i == 0)
-					{
-						if (self->acebot.dodge_time < level.framenum)
-						{
-							self->acebot.dodge_time = level.framenum + 2;
-							self->s.angles[1] += 45;
-							ucmd->sidemove = -BOT_SIDE_VEL;
-						}
-						ucmd->forwardmove = BOT_FORWARD_VEL;
-						return true;
-					}
-					else
-					{
-						if (self->acebot.dodge_time < level.framenum)
-						{
-							self->acebot.dodge_time = level.framenum + 2;
-							self->s.angles[1] -= 45;
-							ucmd->sidemove = BOT_SIDE_VEL;
-						}
-						ucmd->forwardmove = BOT_FORWARD_VEL;
-						return true;
-					}
-
-				}
-			}
-		}
-	}
-#endif
-
-	// If this check fails we need to continue on with more detailed checks
-	if (traceFront.fraction == 1)
-	{
-		 if (ACEMV_CheckLavaAndSky(self) == 2) //add hypov8
-			 return true;// standing on sky. dont move, die!!!
+		if (ACEMV_CheckLavaAndSky(self) == 2) //add hypov8
+			return true;// standing on sky. dont move, die!!!
 
 		ucmd->forwardmove = BOT_FORWARD_VEL;
 		return true;
+
 	}
+#endif
+
+	// check fails. hit something we need to continue on with more detailed checks
+
 #if 0
 	//hypo bot wandering, no path, trace small step, return can move
 	{
@@ -763,12 +804,16 @@ static qboolean ACEMV_CheckEyes_Wander(edict_t *self, usercmd_t *ucmd)
 	}
 #endif
 
+
+
 	//////////////
 	// water
 	// hypo step out onto ledge
 	//////////////
-	if (ucmd->upmove > 200 && gi.pointcontents(self->s.origin) & MASK_WATER 
-		&& ((offset[0] == 200 && traceFront.fraction < 0.2) || (offset[0] == 36 && traceFront.fraction < 0.5)))
+	if (ucmd->upmove > 200 
+		&& ((offset[0] == 200 && traceFront.fraction < 0.2) || (offset[0] == 36 && traceFront.fraction < 0.5))
+		&& (gi.pointcontents(self->s.origin) & MASK_WATER) 
+		)
 	{
 		//dont allways jump out of water
 		if (random() >= 0.8)
@@ -789,16 +834,23 @@ static qboolean ACEMV_CheckEyes_Wander(edict_t *self, usercmd_t *ucmd)
 				return true;
 			 }
 		}
-
 	}
+
+	//not used in wander.
+	if (traceFront.ent->touch == func_explosive_touch)
+	{	//traceFront.ent->acebot.botEntityID = -1
+		int ii =1;//hypov8 todo: shoot?
+		ii += 2 ; //debugger
+	}
+
 
 	VectorSet(offset, 30, 30, 0);
 	G_ProjectSource(self->s.origin, offset, forward, right, rightstart);
 	VectorSet(offset, 30, -30, 0);
-	G_ProjectSource(self->s.origin, offset, forward, right,leftstart);
+	G_ProjectSource(self->s.origin, offset, forward, right, leftstart);
 
-	traceRight = gi.trace(self->s.origin, minx, maxx, rightstart, self, MASK_BOT_SOLID_FENCE);
-	traceLeft = gi.trace(self->s.origin, minx, maxx, leftstart, self, MASK_BOT_SOLID_FENCE);
+	traceRight = gi.trace(self->s.origin, NULL, NULL, rightstart, self, MASK_BOT_SOLID_FENCE);
+	traceLeft = gi.trace(self->s.origin, NULL, NULL, leftstart, self, MASK_BOT_SOLID_FENCE);
 
 	// Wall checking code, this will degenerate progressivly so the least cost 
 	// check will be done first.
@@ -806,15 +858,17 @@ static qboolean ACEMV_CheckEyes_Wander(edict_t *self, usercmd_t *ucmd)
 	// If open space move ok
 	//hypov8 if slowed down, check and turn as needed
 	//keep moveing forward if a door
-	if ((traceRight.fraction != 1 || traceLeft.fraction != 1 || isPlayerInfront)
-		&&( strcmp(traceLeft.ent->classname, "func_door") != 0
-		&& strcmp(traceLeft.ent->classname, "func_door_rotating") != 0) 
-		&& !self->acebot.isJumpToCrate)
+	if (!self->acebot.isJumpToCrate
+		&&(traceRight.fraction != 1.0f || traceLeft.fraction != 1.0f) // || isPlayerInfront)
+		&& Q_strncasecmp(traceLeft.ent->classname, "func_door", 9) != 0  //hypov8 todo:
+		)
 	{
 		trace_t traceUp;
 
 		// Ladder code
-		if (traceFront.fraction != 1 && traceFront.contents & CONTENTS_LADDER && ACEMV_CheckLadder(self, ucmd, false, true))
+		if (traceFront.fraction != 1.0f
+			&& (traceFront.contents & CONTENTS_LADDER) 
+			&& ACEMV_CheckLadder(self, ucmd, false, true))
 			return true;
 
 
@@ -833,39 +887,52 @@ static qboolean ACEMV_CheckEyes_Wander(edict_t *self, usercmd_t *ucmd)
 		// If the upper trace is not open, we need to turn.
 		if (traceUp.fraction != 1 || traceUp.allsolid || traceUp.startsolid)
 		{
-			int yaw = ((1 - traceRight.fraction) * 45.0) + ((1 - traceLeft.fraction) * 45.0);
+
+			int yaw = (int)(((1.0f - traceRight.fraction) * 45.0f) + ((1.0f - traceLeft.fraction) * 45.0f));
+#if 0
+			//slide along plane
+			if (traceRight.fraction == 1.0f)
+			{
+				vec3_t v1, newAng;
+				float t = -DotProduct( vecForward, traceFront.plane.normal ); //slide along plane
+				VectorMA(vecForward, t, traceFront.plane.normal, v1);
+				vectoangles(v1, newAng);
+				self->s.angles[YAW] = newAng[1];
+			}
+			else
+			{
+				vec3_t v1, newAng;
+				float t = -DotProduct( vecForward, traceRight.plane.normal );
+				VectorMA(vecForward, t, traceRight.plane.normal, v1);
+				vectoangles(v1, newAng);
+				self->s.angles[YAW] = newAng[1];
+			}
+#endif
+
+			if (traceRight.fraction > traceLeft.fraction)
+			{	//turn clockwise
+				self->s.angles[YAW] = anglemod(self->s.angles[YAW] - yaw);
+			}
+			else
+			{	//turn anticlockwise
+				self->s.angles[YAW] = anglemod(self->s.angles[YAW] + yaw);
+			}
 
 			//hypov8 check time last uturned
 			if (self->acebot.uTurnTime < level.framenum)
 				self->acebot.uTurnCount = 0;
 
-			if (traceRight.fraction > traceLeft.fraction)
-			{
-				//turn clockwise
-				self->s.angles[YAW] -= yaw;
-
-				//hypov8 add to uturn count
-				if (self->acebot.uTurnTime > level.framenum)
-					self->acebot.uTurnCount += 1;
-				self->acebot.uTurnTime = level.framenum + 2;
-			}
-			else
-			{
-				//turn anticlockwise
-				self->s.angles[YAW] += yaw;
-
-				//hypov8 add to uturn count
-				if (self->acebot.uTurnTime > level.framenum)
-					self->acebot.uTurnCount += 1;
-				self->acebot.uTurnTime = level.framenum + 2;
-			}
+			//hypov8 add to uturn count
+			if (self->acebot.uTurnTime > level.framenum)
+				self->acebot.uTurnCount += 1;
+			self->acebot.uTurnTime = level.framenum + 2;
 
 			//U-turn when we keep spinning in circles
 			if (self->acebot.uTurnCount > 20)
 			{
-				if (level.bot_debug_mode == 1) //add hypo stop console nag when localnode is on )
+				if (game.bot_debug_mode == 1) //add hypo stop console nag when localnode is on )
 					debug_printf(" *BOT STUCK* %s U-turn\n", self->client->pers.netname);
-				self->s.angles[YAW] += 180.0;
+				self->s.angles[YAW] = anglemod(self->s.angles[YAW] + 180);
 				self->acebot.uTurnTime = 0;
 			}
 			if (!ACEMV_CheckLavaAndSky(self)) //add hypov8 //todo: check this
@@ -1105,9 +1172,16 @@ static qboolean ACEMV_Attack_Dodge_bySkill(edict_t *bot)
 ///////////////////////////////////////////////////////////////////////
 static qboolean ACEMV_MoveToGoal(edict_t *self, usercmd_t *ucmd)
 {
+	botItemID_t botItemID;
+
+	if (!self->movetarget)
+		return false;
+
+	botItemID = ACEIT_ClassnameToIndex(self->movetarget, false);
+
 	// If a rocket or grenade is around deal with it
 	// Simple, but effective (could be rewritten to be more accurate)
-	if (strcmp(self->movetarget->classname, "rocket") == 0)
+	if (botItemID == ITEMLIST_ROCKET)//"rocket"
 	{
 		if (ACEMV_Attack_Dodge_bySkill(self))
 			ACEMV_MoveDodgeRocket(self, ucmd, false);
@@ -1126,7 +1200,7 @@ static qboolean ACEMV_MoveToGoal(edict_t *self, usercmd_t *ucmd)
 		return true; //explosive
 	}
 	// acebot //hypo change grenade to move back. disable walk forward to?
-	else if (strcmp(self->movetarget->classname, "grenade") == 0)
+	else if (botItemID == ITEMLIST_GRENADE)//"grenade"
 	{
 		if (ACEMV_Attack_Dodge_bySkill(self))
 			ACEMV_MoveDodgeNad(self, ucmd, false);
@@ -1153,7 +1227,7 @@ static qboolean ACEMV_MoveToGoal(edict_t *self, usercmd_t *ucmd)
 		}
 		return true; //explosive
 	}
-	else if (strcmp(self->movetarget->classname, "trigger_push") == 0)
+	else if (botItemID == ITEMLIST_TRIG_PUSH)//"trigger_push"
 	{
 		vec3_t v1, v2, itemOrigin;
 
@@ -1171,11 +1245,11 @@ static qboolean ACEMV_MoveToGoal(edict_t *self, usercmd_t *ucmd)
 		return false; //not explosive
 	}
 	else
-	{	//hypov8 make bot crough if close to cash
-		if (strcmp(self->movetarget->classname, "item_cashroll")==0)
+	{	
+		//hypov8 make bot crough if close to cash
+		if (botItemID == ITEMLIST_CASHROLL)//"item_cashroll"
 		{
 			float distToTarget = VectorDistance(self->s.origin, self->movetarget->s.origin);
-
 			if (distToTarget <= 32)
 				ucmd->upmove = -400;
 		}
@@ -1242,11 +1316,12 @@ qboolean ACEMV_CheckLadder(edict_t *self, usercmd_t *ucmd, qboolean isTopOfLadde
 
 		if (foundSurfaceDir) //found ladder face
 		{
-			if (self->groundentity==NULL&& self->acebot.ladder_time <= level.framenum 
+			if (self->groundentity==NULL
+				&& self->acebot.ladder_time <= level.framenum 
 				&& (!isKnownLadder || self->acebot.state == BOTSTATE_WANDER))
 			{
 				short closest_node = ACEND_FindClosestReachableNode(self, BOTNODE_DENSITY_QUART, BOTNODE_LADDER);
-				if (closest_node != INVALID && nodes[closest_node].origin[2] > self->s.origin[2])
+				if (closest_node != BOTNODE_INVALID && nodes[closest_node].origin[2] > self->s.origin[2])
 				{
 					self->s.origin[0] = nodes[closest_node].origin[0];
 					self->s.origin[1] = nodes[closest_node].origin[1];
@@ -1283,9 +1358,9 @@ void ACEMV_JumpPadUpdate(edict_t *bot/*, float pushSpeed*/)
 		bot->movetarget = NULL;
 
 		bot->acebot.state = BOTSTATE_WANDER;
-		bot->acebot.node_current = INVALID;
-		bot->acebot.node_next = INVALID;
-		bot->acebot.node_goal = INVALID;
+		bot->acebot.node_current = BOTNODE_INVALID;
+		bot->acebot.node_next = BOTNODE_INVALID;
+		bot->acebot.node_goal = BOTNODE_INVALID;
 		bot->acebot.node_ent = NULL;
 
 		bot->acebot.isTrigPush = true;
@@ -1384,7 +1459,9 @@ void ACEMV_Move(edict_t *self, usercmd_t *ucmd)
 	{
 		// check to see if lift is down?
 		for (i = 0; i < num_items; i++)
+		{
 			if (item_table[i].node == self->acebot.node_next)
+			{
 				if (item_table[i].ent->moveinfo.state != STATE_BOTTOM)
 				{
 					if (self->acebot.plateWaitTim >= level.framenum && self->acebot.plateWaitTim <= level.framenum + 10)
@@ -1394,18 +1471,26 @@ void ACEMV_Move(edict_t *self, usercmd_t *ucmd)
 						return;
 					}
 					if (self->acebot.plateWaitTim < level.framenum)
-
 						self->acebot.plateWaitTim = level.framenum + 70;
 					return; // Wait for elevator
 				}
+			}
+		}
 	}
 	if (current_node_type == BOTNODE_PLATFORM && next_node_type == BOTNODE_PLATFORM)
 	{
 		// Move to the center
 		self->acebot.move_vector[2] = 0; // kill z movement	
 		if (VectorLength(self->acebot.move_vector) > 10)
-			ucmd->forwardmove = (BOT_FORWARD_VEL * 0.75); // walk to center
-
+			ucmd->forwardmove = (BOT_FORWARD_VEL * 0.5f); // walk to center
+		else
+		{	//face next node
+			short nextNode = ACEND_GetNextNode(self->acebot.node_current, self->acebot.node_goal);
+			if (nextNode != BOTNODE_INVALID)
+			{
+				VectorSubtract(nodes[nextNode].origin, self->s.origin, self->acebot.move_vector);
+			}
+		}
 		ACEMV_ChangeBotAngle(self);
 
 		return; // No move, riding elevator
@@ -1502,7 +1587,8 @@ void ACEMV_Move(edict_t *self, usercmd_t *ucmd)
 			ACEAI_Reset_Goal_Node(self, 1.0, "Bot Stuck in the air.");
 			//self->velocity[2] -= self->gravity * sv_gravity->value * FRAMETIME;
 #if HYPODEBUG
-			gi.dprintf("Bot %s Stuck in air at XYZ:(%f, %f, %f)\n", self->client->pers.netname, self->s.origin[0], self->s.origin[1], self->s.origin[2]);
+			gi.dprintf("Bot %s Stuck in air at XYZ:(%f, %f, %f)\n", 
+				self->client->pers.netname, self->s.origin[0], self->s.origin[1], self->s.origin[2]);
 #endif		
 			return;
 		}
@@ -1625,7 +1711,7 @@ void ACEMV_Move(edict_t *self, usercmd_t *ucmd)
 	{
 		if (!ACEMV_CheckLadder(self, ucmd, false, false))
 		{
-			if (self->acebot.node_next != INVALID)
+			if (self->acebot.node_next != BOTNODE_INVALID)
 				VectorSubtract(nodes[self->acebot.node_next].origin, self->s.origin, self->acebot.move_vector);
 
 			ACEMV_ChangeBotAngle(self);
@@ -1635,29 +1721,13 @@ void ACEMV_Move(edict_t *self, usercmd_t *ucmd)
 				//begin fall to close node. slow player to fit inside tight gaps
 				float scale = 1.0f;
 				float distPlayer = VectorDistanceFlat(nodes[self->acebot.node_next].origin, self->s.origin);
-				
-				/*if (level.bot_mapFix)
-				{
-					if ((current_node_type == BOTNODE_MOVE || current_node_type == BOTNODE_ITEM)
-						&& (next_node_type == BOTNODE_MOVE || next_node_type == BOTNODE_ITEM)
-						&& self->velocity[2] < 0.0f && self->velocity[2] >-100)
-					{
-						float height = nodes[self->acebot.node_next].origin[2] - self->s.origin[2];
-						
-						float distNode = VectorDistanceFlat(nodes[self->acebot.node_next].origin, nodes[self->acebot.node_current].origin);
 
-						if (height < -128 && height > -288 && distPlayer < 192 && distNode < 192)
-							scale = 1.0f / 192.0f * distPlayer;
-					}
-				}
-				else*/
-				{
-					if (distPlayer < 32)
-						distPlayer = 32;
-					if (distPlayer < 360)
-						distPlayer = 360;
-					scale = distPlayer / 360.0f;
-				}
+				if (distPlayer < 32)
+					distPlayer = 32;
+				if (distPlayer < 360)
+					distPlayer = 360;
+				scale = distPlayer / 360.0f;
+				
 				//ucmd->forwardmove = BOT_FORWARD_VEL;
 				self->velocity[0] = self->acebot.move_vector[0] * (360* scale); //hypov8 todo. scale??
 				self->velocity[1] = self->acebot.move_vector[1] * (360* scale);
@@ -1680,13 +1750,39 @@ void ACEMV_Move(edict_t *self, usercmd_t *ucmd)
 	}
 #if 1
 	//hypov8 add. if node just above us, jump. fix missplaced nodes
-	if (self->groundentity && self->acebot.moveDirVel < 15  &&!self->acebot.isMovingUpPushed
-		 &&(next_node_type == BOTNODE_MOVE|| next_node_type == BOTNODE_ITEM))
+	if (self->groundentity && self->acebot.moveDirVel < 15  && !self->acebot.isMovingUpPushed
+		 &&(next_node_type == BOTNODE_MOVE || next_node_type == BOTNODE_ITEM))
 	{
 		float height = (nodes[self->acebot.node_next].origin[2] - (self->s.origin[2] + BOTNODE_SHIFT));
 		float distToTarget = VectorDistanceFlat(self->s.origin, nodes[self->acebot.node_next].origin);
 		if (height >= 18 && height <= 60 && distToTarget <= 92)
 			ucmd->upmove = BOT_JUMP_VEL;
+		else
+		{	//MASK_BOT_SOLID_FENCE_MON
+			trace_t tr = gi.trace(self->s.origin, vec3_origin, vec3_origin, nodes[self->acebot.node_next].origin, self, MASK_SOLID);
+			if (tr.fraction < 1.0)
+			{
+				if (tr.ent->touch == func_explosive_touch && tr.ent->health && tr.ent->health < 150 && tr.ent->targetname == NULL)
+				{	//kill func_explosive
+					int wepID = itemToAce[ITEM_INDEX(self->client->pers.weapon)];
+					if (wepID >= ITEMLIST_BLACKJACK && wepID <= ITEMLIST_HEAVYMACHINEGUN)
+					{
+						ucmd->buttons = BUTTON_ATTACK;
+						//return; //resolved?
+					}
+					else
+					{
+						//switch wep
+						if (!ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_TOMMYGUN]]))
+							if (!ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_SHOTGUN]]))
+								if (!ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_PISTOL]]))
+									if (!ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_HEAVYMACHINEGUN]]))
+										if (!ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_CROWBAR]]))
+											ACEIT_ChangeWeapon(self, &itemlist[aceID_toItemID[ITEMLIST_BLACKJACK]]);
+					}
+				}
+			}
+		}
 	}
 #endif	
 
@@ -1700,7 +1796,7 @@ void ACEMV_Move(edict_t *self, usercmd_t *ucmd)
 		if(random() > 0.1 && ACEMV_SpecialMove(self, ucmd))
 			return;
 		
-		self->s.angles[YAW] += random() * 180 - 90; 
+		self->s.angles[YAW] = anglemod(self->s.angles[YAW] +( random() * 180 - 90)); 
 
 		ucmd->forwardmove = BOT_FORWARD_VEL;
 		
@@ -1767,10 +1863,11 @@ void ACEMV_Wander(edict_t *self, usercmd_t *ucmd)
 {
 	vec3_t  temp;
 	qboolean isExplosive = 0;
-
+	botItemID_t botItemID;
 	trace_t trace; // for lift
 	vec3_t minx = { -4, -4, -24 };
 	vec3_t maxx = { 4, 4, -24 };
+
 
 	// Do not move
 	if (self->acebot.next_move_time > level.time)
@@ -1789,10 +1886,10 @@ void ACEMV_Wander(edict_t *self, usercmd_t *ucmd)
 	// Plate?
 	////////////////////////////////
 	VectorCopy(self->s.origin, temp);
-	temp[2] -= 2;
+	temp[2] -= 2; //scan below
 	trace = gi.trace(self->s.origin, minx, maxx, temp, self, CONTENTS_SOLID | CONTENTS_ALPHA);
-
-	if (Q_stricmp(trace.ent->classname, "func_plat")== 0)
+	botItemID = ACEIT_ClassnameToIndex(trace.ent, false);
+	if (botItemID == ITEMLIST_FUNCPLAT)//"func_plat"
 	{
 		if (trace.ent->moveinfo.state == STATE_UP ||
 			trace.ent->moveinfo.state == STATE_DOWN) // only move when platform not
@@ -1838,7 +1935,7 @@ void ACEMV_Wander(edict_t *self, usercmd_t *ucmd)
 			{
 				int index;
 				float weight;
-				index = ACEIT_ClassnameToIndex(self->goalentity->classname, self->style); //hypov8 add safe styles
+				index = ACEIT_ClassnameToIndex(self->goalentity, false);
 				weight = ACEIT_ItemNeed(self, index, 0.0, self->goalentity->spawnflags);
 
 				if (weight > 0.0f)
@@ -1879,7 +1976,7 @@ void ACEMV_Wander(edict_t *self, usercmd_t *ucmd)
 	{
 		//	safe_bprintf(PRINT_MEDIUM,"lava jump\n");
 		//hypov8 todo: find any close node? or any solid wall?
-		self->s.angles[YAW] += random() * 360 - 180; 
+		self->s.angles[YAW] = anglemod(self->s.angles[YAW] + (random() * 360 - 180));
 		ucmd->forwardmove = BOT_FORWARD_VEL;
 		ucmd->upmove = BOT_JUMP_VEL;
 		return;
@@ -1918,7 +2015,7 @@ void ACEMV_Wander(edict_t *self, usercmd_t *ucmd)
 #endif
 			self->velocity[0] = 0.0f;
 			self->velocity[1] = 0.0f;
-			self->s.angles[YAW] += 90;
+			self->s.angles[YAW] = anglemod(self->s.angles[YAW] + 90);
 			return;
 		}
 		if ((trace.surface->flags & SURF_SKY))
@@ -1928,7 +2025,7 @@ void ACEMV_Wander(edict_t *self, usercmd_t *ucmd)
 #endif
 			self->velocity[0] = 0.0f;
 			self->velocity[1] = 0.0f;
-			self->s.angles[YAW] += 90;
+			self->s.angles[YAW] = anglemod(self->s.angles[YAW] + 90);
 			return;
 		}
 	}
@@ -1942,7 +2039,7 @@ void ACEMV_Wander(edict_t *self, usercmd_t *ucmd)
 		if(random() > 0.1 && ACEMV_SpecialMove(self,ucmd))
 			return;
 
-		self->s.angles[YAW] += random() * 180 - 90; 
+		self->s.angles[YAW] = anglemod(self->s.angles[YAW] + (random() * 180 - 90));
 
 		if(!M_CheckBottom(self) || !self->groundentity) // if there is ground continue otherwise wait for next move
 			ucmd->forwardmove = BOT_FORWARD_VEL;
@@ -1970,9 +2067,12 @@ void ACEMV_Wander(edict_t *self, usercmd_t *ucmd)
 
 
 //hypov8 random player taunts
-void ACEMV_BotTaunt(edict_t *self, edict_t *enemy)
+static void ACEMV_BotTaunt(edict_t *self, edict_t *enemy)
 {
 	int randomTaunt;
+
+	//if (!sv_bot_taunt->value)
+	//	return;
 
 	if (self->gender == GENDER_MALE)
 	{
@@ -2016,7 +2116,7 @@ void ACEMW_SpawnNodeAt_RL_Target(vec3_t v)
 #if HYPODEBUG //defined in project DEBUG
 	edict_t *ent;
 
-	//if (!level.bot_debug_mode)
+	//if (!game.bot_debug_mode)
 	//	return;
 
 	ent = G_Spawn();
@@ -2046,12 +2146,14 @@ void ACEMV_Attack_RL_Predict(edict_t *self, edict_t *enemy)
 {
 	vec3_t  offset ;
 	float range;
+	gitem_t *wep = self->client->pers.weapon;
 
 	VectorClear(offset);
 
-	if (self->client->pers.weapon)
+	if (wep)
 	{
-		if ((Q_stricmp(self->client->pers.weapon->classname, "weapon_bazooka") == 0))
+		int wepType = itemToAce[ITEM_INDEX(wep)];
+		if (wepType == ITEMLIST_BAZOOKA) //, "weapon_bazooka") == 0))
 		{
 			// Get distance.
 			range = VectorDistance(enemy->s.origin, self->s.origin);
@@ -2103,28 +2205,21 @@ static void ACEMV_Attack_AimRandom(edict_t *self)
 	vec3_t velTmp;
 	edict_t *enemy;
 	qboolean hunt = false;
+	gitem_t *wep = self->client->pers.weapon;
+
+	if (self->acebot.enemyID > 1)
+		return;
 
 	skill = (skill*0.9f)+0.1f;  // 1.0 to 0.1
 
-	if (self->enemy == NULL) //hypov8 todo: get current state
-	{
-		if (self->acebot.enemyID > 0)
-		{
-			enemy = g_edicts + self->acebot.enemyID;
-			hunt = enemy->acebot.is_hunted;
-			VectorCopy(enemy->velocity, velTmp);
-		}
-		else
-			return;	//enemy is probly dead
-	}
-	else{
-		hunt = self->enemy->acebot.is_hunted;
-		VectorCopy(self->enemy->velocity, velTmp);
-	}
-
+	enemy = g_edicts + self->acebot.enemyID;
+	hunt = enemy->acebot.is_hunted;
+	VectorCopy(enemy->velocity, velTmp);
 
 	if (hunt && (int)sv_bot_hunt->value)
+	{
 		self->acebot.bot_accuracy = 0; //no randomness for top players
+	}
 	else
 	{
 		static const float bodyWidth = 10; //always maintain this distance
@@ -2140,8 +2235,6 @@ static void ACEMV_Attack_AimRandom(edict_t *self)
 
 		ran = crandom();
 
-
-
 #if 1 //HYPODEBUG
 		//get enemy speed
 		vel = (float)VectorLength(velTmp);
@@ -2156,14 +2249,14 @@ static void ACEMV_Attack_AimRandom(edict_t *self)
 		if (self->onfiretime > 0)
 			disAcc *= 2;
 
-		if (self->client->pers.weapon)
+		if (wep)
 		{
-			if ( Q_stricmp(self->client->pers.weapon->classname, "weapon_flamethrower") == 0)
+			int wepIndex = itemToAce[ITEM_INDEX(wep)];
+			if ( itemToAce[ITEM_INDEX(wep)] == ITEMLIST_FLAMETHROWER)// "weapon_flamethrower") == 0)
 				disAcc *= 1.5;//less skill for flammer and RL
-			else if (Q_stricmp(self->client->pers.weapon->classname, "weapon_bazooka") == 0 ) //hypov8 todo: change bodyWidth
+			else if (itemToAce[ITEM_INDEX(wep)] == ITEMLIST_BAZOOKA)// "weapon_bazooka") == 0 ) //hypov8 todo: change bodyWidth
 				disAcc *= 2;//less skill for and RL
 		}
-
 		self->acebot.bot_accuracy = rand_y * disAcc;
 	}
 }
@@ -2173,7 +2266,7 @@ void ACEMV_Attack_AimRandom_offset(edict_t *self, vec3_t aimdir)
 	vec3_t v, v2,  botOrigin, enemyOrigin;
 	edict_t *enemy;
 
-	if (self->acebot.enemyID < 1)//posibly dead?
+	if (!self->acebot.enemyID)//posibly dead?
 		return;
 
 	enemy = g_edicts + self->acebot.enemyID;
@@ -2214,7 +2307,7 @@ void ACEMV_Attack_CalcRandDir(edict_t *self, vec3_t aimdir)
 }
 
 
-static void ACEMV_Attack_Dodge(edict_t *self, usercmd_t *ucmd, qboolean isCrowbar )
+static void ACEMV_Attack_Dodge(edict_t *self, usercmd_t *ucmd, qboolean isCrowbar)
 {
 	float c = random();
 	qboolean moveResolved = false;
@@ -2222,136 +2315,150 @@ static void ACEMV_Attack_Dodge(edict_t *self, usercmd_t *ucmd, qboolean isCrowba
 	qboolean forwardDir = -1, strafeDir = -1;
 	static const int frames = 7;
 	static const int framesFwd = 2;
-	float skill = self->acebot.botSkillCalculated * .25; //0 to 1;
-	float speed = self->acebot.botSkillCalculated * .125 + 0.5; //0 to 1;
-	qboolean is_hunted = self->enemy->acebot.is_hunted;
-	
-#if 1 //must still have pistol. force bot to get a close weapon
-	if (!(int)sv_hitmen->value && 
-		(self->acebot.num_weps <= 2 || (self->client->pers.weapon && !strcmp(self->client->pers.weapon->classname, "weapon_pistol"))) )
-	{
-		if (self->movetarget && strncmp(self->movetarget->classname, "weapon_", 7) == 0 && self->enemy)
-		{
-			float ang;
-			vec3_t enmy, enemy_ang, item, item_ang;
-			float dist = VectorDistanceFlat(self->movetarget->s.origin, self->s.origin);
-			float height = self->movetarget->s.origin[2] - self->s.origin[2] + 8;
+	float skill = self->acebot.botSkillCalculated * 0.250f; //0 to 1;
+	float speed = self->acebot.botSkillCalculated * 0.125f + 0.5f; //0.5 to 1;
+	qboolean is_hunted;
+	edict_t *enemy;
+	edict_t *movetarget = self->movetarget;
+	gitem_t *wep = self->client->pers.weapon;
+	botItemID_t botItemID = ITEMLIST_INVALID;
+	botItemID_t botWepID = ITEMLIST_INVALID;
 
-			VectorSubtract(self->enemy->s.origin, self->s.origin, enmy);
-			VectorSubtract(self->movetarget->s.origin, self->s.origin, item);
-			vectoangles(enmy, enemy_ang);
-			vectoangles(item, item_ang);
-			ang = AngleDiff(enemy_ang[YAW], item_ang[YAW]);
-#if HYPODEBUG
-			if (!self->enemy->acebot.is_bot)
-				safe_bprintf (PRINT_CHAT, "GOING TO WEAPON %s\n",self->movetarget->classname );
+	enemy = self->enemy;
+	is_hunted = self->enemy->acebot.is_hunted;
+
+	if (movetarget)
+		botItemID = ACEIT_ClassnameToIndex(movetarget, false);
+	if (self->client->pers.weapon)
+		botWepID = itemToAce[ITEM_INDEX(self->client->pers.weapon)];
+
+#if 1 //must still have pistol. force bot to get a close weapon
+	if (!(int)sv_hitmen->value
+		&& enemy
+		&& movetarget
+		&& (self->acebot.num_weps <= 2 || botWepID == ITEMLIST_PISTOL)//"weapon_pistol"
+		&& botItemID >= ITEMLIST_WEP_START && botItemID <= ITEMLIST_WEP_END)
+	{
+		float ang;
+		vec3_t enemy_pos, enemy_ang, item, item_ang;
+		float dist = VectorDistanceFlat(movetarget->s.origin, self->s.origin);
+		float height = movetarget->s.origin[2] - self->s.origin[2] + 8;
+
+		VectorSubtract(enemy->s.origin, self->s.origin, enemy_pos);
+		VectorSubtract(movetarget->s.origin, self->s.origin, item);
+		vectoangles(enemy_pos, enemy_ang);
+		vectoangles(item, item_ang);
+		ang = AngleDiff(enemy_ang[YAW], item_ang[YAW]);
+#if 0 // HYPODEBUG
+		if (!enemy->acebot.is_bot)
+			safe_bprintf (PRINT_CHAT, "GOING TO WEAPON %s\n",movetarget->classname );
 #endif
 
-			//keep pushing in the dir of wep
-			if (self->acebot.isJumpToCrate)
-			{				
-				if (ang > -75 && ang < 75)// forward
-					ucmd->forwardmove = BOT_FORWARD_VEL;				
-				else if (ang < -130 || ang >130)//back
-					ucmd->forwardmove = -BOT_FORWARD_VEL;
-				
-				if (ang > 40 && ang < 140)// left
-					ucmd->sidemove = -BOT_SIDE_VEL;		
-				else if (ang < -40 && ang >-140)// right
-					ucmd->sidemove = BOT_SIDE_VEL;
+		//keep pushing in the dir of wep
+		if (self->acebot.isJumpToCrate)
+		{
+			if (ang > -75 && ang < 75)// forward
+				ucmd->forwardmove = BOT_FORWARD_VEL;
+			else if (ang < -130 || ang >130)//back
+				ucmd->forwardmove = -BOT_FORWARD_VEL;
 
-				if (dist > 128)
-					dist = 128;
-				if (dist < 64)
-					dist = 64;
+			if (ang > 40 && ang < 140)// left
+				ucmd->sidemove = -BOT_SIDE_VEL;
+			else if (ang < -40 && ang >-140)// right
+				ucmd->sidemove = BOT_SIDE_VEL;
 
-				item[2] = 0;
-				VectorNormalize(item);
-				dist /= 360.0f;
-				self->velocity[0] = item[0] * (360 * dist); //hypov8 todo. scale??
-				self->velocity[1] = item[1] * (360 * dist);
+			if (dist > 128)
+				dist = 128;
+			if (dist < 64)
+				dist = 64;
 
-				return;
-			}
+			item[2] = 0;
+			VectorNormalize(item);
+			dist /= 360.0f;
+			self->velocity[0] = item[0] * (360 * dist); //hypov8 todo. scale??
+			self->velocity[1] = item[1] * (360 * dist);
 
-
-			//jump upto weapon if needed
-			if (self->groundentity && dist < 92 && height > 18 && height <= 60)
-			{
-				if (dist < 128)
-					dist = 128;
-				height += 8;
-				item[2] = 0;
-				VectorNormalize(item);
-				dist /= 360.0f;
-				self->velocity[0] = item[0] * (360 * dist); //hypov8 todo. scale??
-				self->velocity[1] = item[1] * (360 * dist);
-				self->velocity[2] = BOT_JUMP_VEL * (height/60);
-				//if (self->velocity[2] > BOT_JUMP_VEL)
-				//	self->velocity[2] = BOT_JUMP_VEL;
-				self->acebot.isJumpToCrate = true;
-				self->acebot.crate_time = level.framenum + 5;
-				return;
-			}
-				
-			// forward
-			if (ang > -75 && ang < 75) //walk forward more oftern
-			{
-				if (ACEMV_CanMove_Simple(self, MOVE_FORWARD))
-					ucmd->forwardmove = BOT_FORWARD_VEL;
-				else if (ACEMV_CanMove_Simple(self, MOVE_BACK))
-					ucmd->forwardmove = -BOT_FORWARD_VEL;
-			}//back
-			else if (ang < -130 || ang >130)
-			{
-				if (ACEMV_CanMove_Simple(self, MOVE_BACK))
-					ucmd->forwardmove = -BOT_FORWARD_VEL;
-				else if (ACEMV_CanMove_Simple(self, MOVE_FORWARD))
-					ucmd->forwardmove = BOT_FORWARD_VEL;
-			}
-
-			// right
-			if (ang > 40 && ang < 140)
-			{
-				if (ACEMV_CanMove_Simple(self, MOVE_LEFT))
-					ucmd->sidemove = -BOT_SIDE_VEL;
-				else if (ACEMV_CanMove_Simple(self, MOVE_RIGHT))
-					ucmd->sidemove = BOT_SIDE_VEL;
-			}// left
-			else if (ang < -40 && ang >-140)
-			{
-				if (ACEMV_CanMove_Simple(self, MOVE_RIGHT))
-					ucmd->sidemove = BOT_SIDE_VEL;
-				else if (ACEMV_CanMove_Simple(self, MOVE_LEFT))
-					ucmd->sidemove = -BOT_SIDE_VEL;
-			}
 			return;
 		}
+
+
+		//jump upto weapon if needed
+		if (self->groundentity && dist < 92 && height > 18 && height <= 60)
+		{
+			if (dist < 128)
+				dist = 128;
+			height += 8;
+			item[2] = 0;
+			VectorNormalize(item);
+			dist /= 360.0f;
+			self->velocity[0] = item[0] * (360 * dist); //hypov8 todo. scale??
+			self->velocity[1] = item[1] * (360 * dist);
+			self->velocity[2] = BOT_JUMP_VEL * (height / 60);
+			//if (self->velocity[2] > BOT_JUMP_VEL)
+			//	self->velocity[2] = BOT_JUMP_VEL;
+			self->acebot.isJumpToCrate = true;
+			self->acebot.crate_time = level.framenum + 5;
+			return;
+		}
+
+		// forward
+		if (ang > -75 && ang < 75) //walk forward more oftern
+		{
+			if (ACEMV_CanMove_Simple(self, MOVE_FORWARD))
+				ucmd->forwardmove = BOT_FORWARD_VEL;
+			else if (ACEMV_CanMove_Simple(self, MOVE_BACK))
+				ucmd->forwardmove = -BOT_FORWARD_VEL;
+		}//back
+		else if (ang < -130 || ang >130)
+		{
+			if (ACEMV_CanMove_Simple(self, MOVE_BACK))
+				ucmd->forwardmove = -BOT_FORWARD_VEL;
+			else if (ACEMV_CanMove_Simple(self, MOVE_FORWARD))
+				ucmd->forwardmove = BOT_FORWARD_VEL;
+		}
+
+		// right
+		if (ang > 40 && ang < 140)
+		{
+			if (ACEMV_CanMove_Simple(self, MOVE_LEFT))
+				ucmd->sidemove = -BOT_SIDE_VEL;
+			else if (ACEMV_CanMove_Simple(self, MOVE_RIGHT))
+				ucmd->sidemove = BOT_SIDE_VEL;
+		}// left
+		else if (ang < -40 && ang >-140)
+		{
+			if (ACEMV_CanMove_Simple(self, MOVE_RIGHT))
+				ucmd->sidemove = BOT_SIDE_VEL;
+			else if (ACEMV_CanMove_Simple(self, MOVE_LEFT))
+				ucmd->sidemove = -BOT_SIDE_VEL;
+		}
+		return;
 	}
 #endif
+
 	// pmove->pm_flags PMF_NO_PREDICTION 64
 	//stop strafe with low skill
-	if (isCrowbar || ((/*skill <= 3 && */!is_hunted)))	
+	if (isCrowbar || ((/*skill <= 3 && */!is_hunted)))
 	{
-		float skillLow = isCrowbar?  (skill * 0.3f) + 0.1f : (skill * 0.2f) + 0.1f ;
+		float skillLow = isCrowbar ? (skill * 0.3f) + 0.1f : (skill * 0.2f) + 0.1f;
 		float skillHigh = 1 - skillLow;
-		if (c > skillLow && c < skillHigh) /*self->acebot.last_forwardTime >level.framenum */ 
+		if (c > skillLow && c < skillHigh) /*self->acebot.last_forwardTime >level.framenum */
 		{
-			if (self->enemy)
+			if (enemy)
 			{
 				vec3_t v;
 				float dist;
 
 				/*if (self->acebot.last_strafeTime < level.framenum)
 					return;
-				else 
+					else
 					goto temp_jump;*/
 
-				VectorSubtract(self->s.origin, self->enemy->s.origin, v);
+				VectorSubtract(self->s.origin, enemy->s.origin, v);
 				dist = VectorLength(v);
 				//if we are close. try to move backwards
 				if ((isCrowbar && dist < 32) ||
-					(! isCrowbar && ( dist <180 || self->acebot.last_moveFwdTime > level.framenum)))
+					(!isCrowbar && (dist <180 || self->acebot.last_moveFwdTime > level.framenum)))
 				{
 					if (ACEMV_CanMove_Simple(self, MOVE_BACK)){
 						self->acebot.last_forwardTime = level.framenum + framesFwd;
@@ -2366,7 +2473,7 @@ static void ACEMV_Attack_Dodge(edict_t *self, usercmd_t *ucmd, qboolean isCrowba
 					else
 						self->acebot.last_forwardDir = -1;
 
-					if (dist <180 ||(isCrowbar && dist < 32))
+					if (dist < 180 || (isCrowbar && dist < 32))
 						self->acebot.last_moveFwdTime = level.framenum + 25;
 				}
 				else
@@ -2390,27 +2497,28 @@ static void ACEMV_Attack_Dodge(edict_t *self, usercmd_t *ucmd, qboolean isCrowba
 
 
 #if 1 //dodge rockets/nads
-	if (self->movetarget && self->movetarget->owner == self->enemy && ( is_hunted|| ACEMV_Attack_Dodge_bySkill(self)))
+	if (movetarget 
+		&& movetarget->owner == enemy
+		&& (is_hunted || ACEMV_Attack_Dodge_bySkill(self)))
 	{
-		if (strcmp(self->movetarget->classname, "rocket") == 0)
+		if (botItemID == ITEMLIST_ROCKET) //"rocket"
 		{
 			ACEMV_MoveDodgeRocket(self, ucmd, true);
 			return;
 		}
-		else if (strcmp(self->movetarget->classname, "grenade") == 0)
+		else if (botItemID == ITEMLIST_GRENADE)//"grenade"
 		{
 			ACEMV_MoveDodgeNad(self, ucmd, true);
 			return;
 		}
 	}
-
 #endif
 
 	//hypo make player strafe in 1 dir longer
 	if (self->acebot.last_strafeTime > level.framenum)
 	{
 		strafe = true;
-		strafeDir= self->acebot.last_strafeDir;
+		strafeDir = self->acebot.last_strafeDir;
 	}
 	//hypo make player move forward/back in 1 dir longer
 	if (self->acebot.last_forwardTime > level.framenum)
@@ -2419,7 +2527,7 @@ static void ACEMV_Attack_Dodge(edict_t *self, usercmd_t *ucmd, qboolean isCrowba
 		forwardDir = self->acebot.last_forwardDir;
 	}
 	// Randomly choose a movement direction
-	
+
 
 #if 1 //ndef HYPODEBUG
 
@@ -2456,40 +2564,43 @@ static void ACEMV_Attack_Dodge(edict_t *self, usercmd_t *ucmd, qboolean isCrowba
 			ucmd->forwardmove -= BOT_FORWARD_VEL* speed;
 			moveResolved = true;
 		}
-	}
 
-	//hyopv8 stop bots momentum running off edges, with no move random resolves
-	if (!moveResolved && !self->acebot.isMovingUpPushed && self->groundentity)
-		if (c < 0.500f)
+		//hyopv8 stop bots momentum running off edges, with no move random resolves
+		if (!moveResolved  && self->groundentity)
 		{
-			if (ACEMV_CanMove_Simple(self, MOVE_LEFT)){
-				ucmd->sidemove -= BOT_SIDE_VEL* speed;
-				moveResolved = true;
+			if (c < 0.500f)
+			{
+				if (ACEMV_CanMove_Simple(self, MOVE_LEFT)){
+					ucmd->sidemove -= BOT_SIDE_VEL* speed;
+					moveResolved = true;
+				}
+				else if (ACEMV_CanMove_Simple(self, MOVE_RIGHT)){
+					ucmd->sidemove += BOT_SIDE_VEL* speed;
+					moveResolved = true;
+				}
 			}
-			else if (ACEMV_CanMove_Simple(self, MOVE_RIGHT)){
-				ucmd->sidemove += BOT_SIDE_VEL* speed;
-				moveResolved = true;
+			else
+			{
+				if (ACEMV_CanMove_Simple(self, MOVE_RIGHT))	{
+					ucmd->sidemove += BOT_SIDE_VEL* speed;
+					moveResolved = true;
+				}
+				else if (ACEMV_CanMove_Simple(self, MOVE_LEFT))	{
+					ucmd->sidemove -= BOT_SIDE_VEL* speed;
+					moveResolved = true;
+				}
+			}
+
+			if (!moveResolved)
+			{
+				if (ACEMV_CanMove_Simple(self, MOVE_FORWARD))
+					ucmd->forwardmove += BOT_FORWARD_VEL* speed;
+				else if (ACEMV_CanMove_Simple(self, MOVE_BACK))
+					ucmd->forwardmove -= BOT_FORWARD_VEL* speed;
 			}
 		}
-		else
-		{
-			if (ACEMV_CanMove_Simple(self, MOVE_RIGHT))	{
-				ucmd->sidemove += BOT_SIDE_VEL* speed;
-				moveResolved = true;
-			}
-			else if (ACEMV_CanMove_Simple(self, MOVE_LEFT))	{
-				ucmd->sidemove -= BOT_SIDE_VEL* speed;
-				moveResolved = true;
-			}
-		}
-
-	if (!moveResolved)
-	{
-		if (ACEMV_CanMove_Simple(self, MOVE_FORWARD))
-			ucmd->forwardmove += BOT_FORWARD_VEL* speed;
-		else if (ACEMV_CanMove_Simple(self, MOVE_BACK))
-			ucmd->forwardmove -= BOT_FORWARD_VEL* speed;
 	}
+	
 #endif
 
 }
@@ -2510,19 +2621,24 @@ void ACEMV_Attack (edict_t *self, usercmd_t *ucmd)
 	qboolean grenad = false;
 	qboolean flameGun = false;
 	qboolean crowbar = false;
+	gitem_t *wep = self->client->pers.weapon;
+	edict_t *enemy;
+
+	enemy = g_edicts + self->acebot.enemyID;
 
 	// bot taunt timer expired?
 	if (self->acebot.tauntTime < level.framenum)
 	{
 		float c = random();
 		float skill = 1-(self->acebot.botSkillCalculated * .25); //1-0
-		ACEMV_BotTaunt(self, self->enemy);
+		ACEMV_BotTaunt(self, enemy);
 		self->acebot.tauntTime = level.framenum + (100+ (c *skill * 300)); 
 	}
 
 	//on hook while attacking
 	if (self->client->hookstate != 0 &&
-		self->acebot.node_next != INVALID && nodes[self->acebot.node_next].type == BOTNODE_GRAPPLE)
+		self->acebot.node_next != BOTNODE_INVALID &&
+		nodes[self->acebot.node_next].type == BOTNODE_GRAPPLE)
 	{
 		vec3_t to,v;
 		// Are we there yet?
@@ -2567,9 +2683,11 @@ void ACEMV_Attack (edict_t *self, usercmd_t *ucmd)
 
 
 #if 1 // hypov8 special movement for crouch enemy and using GL/RL
-	if (self->client->pers.weapon)
+	if (wep)
 	{
-		if ((Q_stricmp(self->client->pers.weapon->classname, "weapon_bazooka") == 0))
+		int wepIndex = itemToAce[ITEM_INDEX(wep)];
+
+		if (wepIndex == ITEMLIST_BAZOOKA) //"weapon_bazooka"
 		{
 			if (self->acebot.aimLegs)	{
 				boozooka = true;
@@ -2588,7 +2706,7 @@ void ACEMV_Attack (edict_t *self, usercmd_t *ucmd)
 			//VectorAdd(target, self->acebot.enemyRL_Offset, target);
 
 		}
-		else if ((Q_stricmp(self->client->pers.weapon->classname, "weapon_grenadelauncher") == 0))
+		else if (wepIndex == ITEMLIST_GRENADELAUNCHER)//"weapon_grenadelauncher"
 		{
 			int offset=0;
 
@@ -2606,14 +2724,14 @@ void ACEMV_Attack (edict_t *self, usercmd_t *ucmd)
 
 			grenad = true;
 		}
-		else if ((Q_stricmp(self->client->pers.weapon->classname, "weapon_flamethrower") == 0))
+		else if (wepIndex == ITEMLIST_FLAMETHROWER) //"weapon_flamethrower"
 		{
 			if( self->acebot.botSkillCalculated < 3.2f)
 				flameGun=true;
 		}
 
-		else if (Q_stricmp(self->client->pers.weapon->classname, "weapon_crowbar") == 0
-			||Q_stricmp(self->client->pers.weapon->classname, "weapon_blackjack") == 0)
+		else if (wepIndex == ITEMLIST_CROWBAR //"weapon_crowbar") == 0
+			|| wepIndex == ITEMLIST_BLACKJACK) //"weapon_blackjack") == 0)
 		{
 			vec3_t forward2, right2;
 			vec3_t offset2, start2, end2;
@@ -2666,11 +2784,13 @@ void ACEMV_Attack (edict_t *self, usercmd_t *ucmd)
 	//move aim down if player is crouch. not for RL or GL
 	if (!boozooka && !grenad)
 	{
-		if ((self->enemy->client->ps.pmove.pm_flags & PMF_DUCKED) && !self->acebot.aimLegs){
+		if ((self->enemy->client->ps.pmove.pm_flags & PMF_DUCKED) && !self->acebot.aimLegs)
+		{
 			target[2] -= 28; //hypov8 move bots aim down todo: check fence???
-		self->acebot.enemyOriginZoffset = -28;
-	}
-		else if (self->acebot.aimLegs){
+			self->acebot.enemyOriginZoffset = -28;
+		}
+		else if (self->acebot.aimLegs)
+		{
 			target[2] -= 36; //player obstructed with something above legs
 			self->acebot.enemyOriginZoffset = -36;
 		}

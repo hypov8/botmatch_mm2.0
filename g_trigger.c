@@ -457,6 +457,11 @@ void trigger_push_touch (edict_t *self, edict_t *other, cplane_t *plane, csurfac
 				other->fly_sound_debounce_time = level.time + 1.5;
 				gi.sound (other, CHAN_AUTO, windsound, 1, ATTN_NORM, 0);
 			}
+
+			//mm2.1 
+			// new option to disable player movement until they land
+			if (self->spawnflags & 2)
+				other->client->trig_noMove = true;
 		}
 	}
 	if (self->spawnflags & PUSH_ONCE)

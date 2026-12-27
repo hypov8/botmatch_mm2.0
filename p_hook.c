@@ -65,7 +65,7 @@ void DropHook (edict_t *ent) {
 
   // acebot
   if (ent->owner->acebot.pm_hookActive)
-	ent->owner->acebot.pm_last_node = INVALID;
+	ent->owner->acebot.pm_last_node = INVALID_BOTNODE ;
 
   ent->owner->acebot.hookDistLast = 0;
   ent->owner->acebot.hookDistCurrent= 0;

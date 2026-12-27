@@ -1240,11 +1240,11 @@ void SP_target_mal_laser (edict_t *self)
 
 //==========================================================
 
+#if 0
 /*QUAKED target_lightramp (0 .5 .8) (-8 -8 -8) (8 8 8) TOGGLE
 speed		How many seconds the ramping will take
 message		two letters; starting lightlevel and ending lightlevel
 */
-
 void target_lightramp_think (edict_t *self)
 {
 	char	style[2];
@@ -1273,6 +1273,7 @@ void target_lightramp_think (edict_t *self)
 	}
 	// END JOSEPH
 }
+
 
 void target_lightramp_use (edict_t *self, edict_t *other, edict_t *activator)
 {
@@ -1340,7 +1341,177 @@ void SP_target_lightramp (edict_t *self)
 	self->movedir[1] = self->message[1] - 'a';
 	self->movedir[2] = (self->movedir[1] - self->movedir[0]) / (self->speed / FRAMETIME);
 }
+#else //KP_NEW_FEATURES
 
+/*QUAKED target_lightramp (0 .5 .8) (-8 -8 -8) (8 8 8) TOGGLE
+speed		How many seconds the ramping will take
+message		two letters; starting lightlevel and ending lightlevel
+*/
+
+#define LIGHTRAMP_TOGGLE 1
+#define LIGHTRAMP_CUSTOM 2
+#define LIGHTRAMP_LOOP	 4
+#define LIGHTRAMP_ACTIVE 128
+
+void target_lightramp_think (edict_t *self)
+{
+	char	style[2];
+
+	if(self->spawnflags & LIGHTRAMP_CUSTOM) {
+		if(self->movedir[2] > 0)
+			style[0] = self->message[(int)self->movedir[0]];
+		else
+			style[0] = self->message[(int)(self->movedir[1]-self->movedir[0])];
+		self->movedir[0]++;
+	} else {
+		style[0] = 'a' + self->movedir[0] + (level.time - self->timestamp) / FRAMETIME * self->movedir[2];
+	}
+	style[1] = 0;
+	gi.configstring (CS_LIGHTS+self->enemy->style, style);
+
+	if(self->spawnflags & LIGHTRAMP_CUSTOM) {
+		if((self->movedir[0] <= self->movedir[1]) ||
+		   ((self->spawnflags & LIGHTRAMP_LOOP) && (self->spawnflags & LIGHTRAMP_ACTIVE)) ) {
+			self->nextthink = level.time + FRAMETIME;
+			if(self->movedir[0] > self->movedir[1]) {
+				self->movedir[0] = 0;
+				if(self->spawnflags & LIGHTRAMP_TOGGLE)
+					self->movedir[2] *= -1;
+			}
+		} else {
+			self->movedir[0] = 0;
+			if (self->spawnflags & LIGHTRAMP_TOGGLE)
+				self->movedir[2] *= -1;
+
+			self->count--;
+			if(!self->count) {
+				self->think = G_FreeEdict;
+				self->nextthink = level.time + 1;
+			}
+		}
+	} else {
+		if ( (level.time - self->timestamp) < self->speed) {
+			self->nextthink = level.time + FRAMETIME;
+		} else if (self->spawnflags & LIGHTRAMP_TOGGLE) {
+			char	temp;
+			
+			temp = self->movedir[0];
+			self->movedir[0] = self->movedir[1];
+			self->movedir[1] = temp;
+			self->movedir[2] *= -1;
+			if( (self->spawnflags & LIGHTRAMP_LOOP) && (self->spawnflags & LIGHTRAMP_ACTIVE) ) {
+				self->timestamp = level.time;
+				self->nextthink = level.time + FRAMETIME;
+			}
+		} else if ((self->spawnflags & LIGHTRAMP_LOOP) && (self->spawnflags & LIGHTRAMP_ACTIVE)) {
+			// Not toggled, looping. Start sequence over
+			self->timestamp = level.time;
+			self->nextthink = level.time + FRAMETIME;
+		} else {
+			self->count--;
+			if(!self->count) {
+				self->think = G_FreeEdict;
+				self->nextthink = level.time + 1;
+			}
+		}
+	}
+}
+
+void target_lightramp_use (edict_t *self, edict_t *other, edict_t *activator)
+{
+	if (self->spawnflags & LIGHTRAMP_LOOP) {
+		if(self->spawnflags & LIGHTRAMP_ACTIVE) {
+			self->spawnflags &= ~LIGHTRAMP_ACTIVE;	// already on, turn it off
+			target_lightramp_think(self);
+			return;
+		} else {
+			self->spawnflags |= LIGHTRAMP_ACTIVE;
+		}
+	}
+
+	if (!self->enemy)
+	{
+		edict_t		*e;
+
+		// check all the targets
+		e = NULL;
+		while (1)
+		{
+			e = G_Find (e, FOFS(targetname), self->target);
+			if (!e)
+				break;
+			if (strcmp(e->classname, "light") != 0)
+			{
+				gi.dprintf("%s at %s ", self->classname, vtos(self->s.origin));
+				gi.dprintf("target %s (%s at %s) is not a light\n", self->target, e->classname, vtos(e->s.origin));
+			}
+			else
+			{
+				self->enemy = e;
+			}
+		}
+
+		if (!self->enemy)
+		{
+			gi.dprintf("%s target %s not found at %s\n", self->classname, self->target, vtos(self->s.origin));
+			G_FreeEdict (self);
+			return;
+		}
+	}
+
+	self->timestamp = level.time;
+	target_lightramp_think (self);
+}
+
+void SP_target_lightramp (edict_t *self)
+{
+	// DWH: CUSTOM spawnflag allows custom light switching, speed is ignored
+	if (self->spawnflags & LIGHTRAMP_CUSTOM) {
+		if (!self->message || strlen(self->message) < 2) {
+			gi.dprintf("custom target_lightramp has bad ramp (%s) at %s\n", self->message, vtos(self->s.origin));
+			G_FreeEdict (self);
+			return;
+		}
+	} else {
+		if (!self->message || strlen(self->message) != 2 || self->message[0] < 'a' || self->message[0] > 'z' || self->message[1] < 'a' || self->message[1] > 'z' || self->message[0] == self->message[1])
+		{
+			gi.dprintf("target_lightramp has bad ramp (%s) at %s\n", self->message, vtos(self->s.origin));
+			G_FreeEdict (self);
+			return;
+		}
+	}
+
+	/*if (deathmatch->value)
+	{
+		G_FreeEdict (self);
+		return;
+	}*/
+
+	if (!self->target)
+	{
+		gi.dprintf("%s with no target at %s\n", self->classname, vtos(self->s.origin));
+		G_FreeEdict (self);
+		return;
+	}
+
+	self->use = target_lightramp_use;
+	self->think = target_lightramp_think;
+
+	if(self->spawnflags & LIGHTRAMP_CUSTOM) {
+		self->movedir[0] = 0;                        // index into message
+		self->movedir[1] = strlen(self->message)-1;  // position of last character
+		self->movedir[2] = 1;                        // direction = start->end
+	} else {
+		self->movedir[0] = self->message[0] - 'a';
+		self->movedir[1] = self->message[1] - 'a';
+		self->movedir[2] = (self->movedir[1] - self->movedir[0]) / (self->speed / FRAMETIME);
+	}
+
+	self->spawnflags &= ~LIGHTRAMP_ACTIVE;		// not currently on
+}
+
+
+#endif
 //==========================================================
 
 /*QUAKED target_earthquake (1 0 0) (-8 -8 -8) (8 8 8)

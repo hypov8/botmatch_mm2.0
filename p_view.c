@@ -1717,10 +1717,10 @@ void ClientEndServerFrame (edict_t *ent)
 	if (ent->client->chase_target)
 	{
 		if (ent->client->chasemode == EYECAM_CHASE)
-	{
-		G_SetStats (ent);
-		goto updatescore;
-	}
+		{
+			G_SetStats (ent);
+			goto updatescore;
+		}
 		ent->client->ps.fov = 90;
 	}
 

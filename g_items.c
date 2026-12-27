@@ -1117,7 +1117,7 @@ void Touch_Item (edict_t *ent, edict_t *other, cplane_t *plane, csurface_t *surf
 
 // ACEBOT_ADD
 	if (other->acebot.is_bot && other->acebot.node_ent == ent)
-			ACEAI_Reset_Goal_Node(other, 0.0, "Found Goal Early.");
+		ACEAI_Reset_Goal_Node(other, 0.0, "Found Goal Early.");
 
 // ACEBOT_END
 
@@ -1331,6 +1331,15 @@ edict_t *Shot_Drop_Item (edict_t *ent, gitem_t *item, char* modeloverride)
 }
 // END JOSEPH
 
+#define CUST_DM_ITEMS
+#ifdef CUST_DM_ITEMS
+	//Lazarus
+	#define ENT_SPINNING        4  //enable spinning
+	#define ENT_NO_DROPTOFLOOR  8  //enable floating item
+	#define ENT_SHOOTABLE       16 //kp not used
+#endif
+
+
 /*
 ================
 droptofloor
@@ -1352,8 +1361,17 @@ void droptofloor (edict_t *ent)
 	else
 		gi.setmodel (ent, ent->item->world_model);
 	ent->solid = SOLID_TRIGGER;
-	ent->movetype = MOVETYPE_TOSS;  
+	ent->movetype = MOVETYPE_TOSS;
 	ent->touch = Touch_Item;
+
+#ifdef CUST_DM_ITEMS
+	if (ent->spawnflags & ENT_NO_DROPTOFLOOR)
+	{
+		ent->movetype = MOVETYPE_NONE; 
+		ent->velocity[2] = 0;
+		goto SkipFall;
+	}
+#endif
 
 	v = tv(0,0,-128);
 	VectorAdd (ent->s.origin, v, dest);
@@ -1519,9 +1537,17 @@ void SpawnItem (edict_t *ent, gitem_t *item)
 
 	if (ent->spawnflags)
 	{
+#ifdef CUST_DM_ITEMS
+	if ( !(item->flags & IT_KEY) 
+		&& (ent->spawnflags & ENT_NO_DROPTOFLOOR ))
+		{	//floating items
+			ent->spawnflags &= (ENT_NO_DROPTOFLOOR|ENT_SPINNING); //clears no-touch/trigger-spawn
+		}
+		else //fix below killing spawnflags
+#endif
 		if (strcmp(ent->classname, "key_fuse") != 0)
 		{
-			ent->spawnflags = 0;
+			ent->spawnflags = 0; //sets all items, not key_fuse
 			gi.dprintf("%s at %s has invalid spawnflags set\n", ent->classname, vtos(ent->s.origin));
 		}
 	}
@@ -1640,6 +1666,13 @@ void SpawnItem (edict_t *ent, gitem_t *item)
 	ent->s.renderfx2 = RF2_NOSHADOW; 
 	// END JOSEPH
 	
+
+#ifdef CUST_DM_ITEMS
+	if(ent->spawnflags & ENT_SPINNING) {
+		ent->s.effects |= EF_ROTATE;
+	}
+#endif
+
 	if (ent->model)
 		gi.modelindex (ent->model);
 

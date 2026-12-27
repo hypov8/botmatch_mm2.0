@@ -7,3 +7,4 @@ int write_map_file();
 int fgetline(FILE* infile, char* buffer);
 int proccess_ini_file();
 int file_exist(const char *file);
+int folder_exist_in_mod(const char *file);
